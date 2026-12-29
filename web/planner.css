@@ -1,0 +1,67 @@
+.compareBtn{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:none;font-weight:550;border:1px solid #cedcf166;padding:4px 10px;border-radius:14px;font-size:12px;color:#506680;background:#f5f8fc}
+.compareBtn:is(:hover,[aria-pressed=true]){color:var(--ink);background:var(--wash);border-color:var(--glint)}
+.meta.charge{justify-content:space-between}
+.hasCompare{padding-bottom:90px}
+#compareBar:not([hidden]){position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:16px;border:1px solid white;padding:12px 16px 12px 22px;border-radius:22px;background:#f7fbffeb;backdrop-filter:blur(24px);box-shadow:0 8px 50px #0d327536;z-index:4;white-space:nowrap;max-width:94vw}
+#compareBar>div{display:flex;gap:6px;min-width:0}
+#compareBar>div button{display:flex;align-items:center;border-radius:12px;background:#e4edff;color:#2454a9;gap:5px;min-width:0;padding:8px}
+#compareBar span{max-width:140px;overflow:hidden;text-overflow:ellipsis}
+#compareBar svg{flex:none}
+#compareBar button:disabled,.folderChoices button:disabled{opacity:.55;cursor:default}
+dialog.compare{width:min(1420px,96vw)}
+.compareWrap{overflow:auto;max-height:65vh;border-radius:16px;border:1px solid #dde7f7;background:white}
+.compareWrap table{width:100%;table-layout:fixed;border-spacing:0}
+.compareWrap th,.compareWrap td{text-align:left;padding:13px 15px;border-bottom:1px solid #eaf0fa;vertical-align:top}
+.compareWrap thead th{position:sticky;top:0;background:linear-gradient(135deg,#f4f8ff,var(--wash,#e4edff))}
+.compareWrap th:first-child{width:110px;background:#f5f8fe;color:#526681;font-size:13px}
+.compareWrap th .text,.documentRow .text{white-space:normal;text-align:left;justify-content:flex-start}
+.compareWrap th .text{width:calc(100% - 32px);color:var(--ink);font-weight:650}
+.compareWrap th small{display:block;margin-top:8px}
+.compareWrap .only{float:right}
+.compareWrap td.best{background:#ecfaf3;color:#077457;font-weight:650}
+.compareWrap tbody tr:hover{background:#f9fbff}
+.planBanner{padding:23px 30px;background:radial-gradient(ellipse at 90% 18%,#c5d7ff9c,transparent 53%),linear-gradient(120deg,#fff,#e1ecffcf)}
+.planBanner small{display:block;letter-spacing:.1em;font-weight:600;color:#3666c2;margin-bottom:5px}
+.planBanner>div:last-child{display:flex;gap:18px}
+.planBands{display:grid;grid-template-columns:repeat(5,1fr);gap:13px}
+.band1{--band:#057755;--hint:#e1f8ef}
+.band2{--band:#3459cb;--hint:#e7eeff}
+.band3{--band:#b95817;--hint:#fff0d9}
+.band4{--band:#64728c;--hint:#edf1fa}
+.planBands button{display:flex;align-items:center;justify-content:space-between;border-radius:19px;border:1px solid white;background:var(--glass);box-shadow:var(--shadow);padding:14px 22px;color:var(--band,#235bd7);font-weight:600}
+.planBands button[aria-pressed=true]{color:white;background:linear-gradient(130deg,#518bfa,#2453d8);box-shadow:0 7px 16px #2860cc29}
+.planBands button:hover{border-color:#98b7f2}
+.planBands b{font-size:25px;font-variant-numeric:tabular-nums}
+.planGuide{margin:16px 4px;color:#546885;line-height:1.85;font-size:13px}
+.planGuide summary{cursor:pointer}
+.planCard{gap:12px;color:#192e4c}
+.planCard .planLine,.planCard .cardFoot{display:flex;align-items:center;justify-content:space-between}
+.bucket{background:var(--hint);color:var(--band);border-radius:12px;padding:4px 11px;font-size:12px;font-weight:600}
+.planCard .title{color:#142443}
+.planFacts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:linear-gradient(110deg,var(--wash),#ffffff96);color:#596b83;padding:13px;border-radius:16px;font-size:12px}
+.planFacts b{display:block;color:var(--ink);font-size:14px;margin-top:5px}
+.planCard .nextAction{font-size:13px}
+.planCard p{margin:0;color:#50617d}
+.planCard .caution{color:#895624}
+.planCard .pass{color:#127962}
+.planCard .cardFoot{margin-top:auto}
+.library .fields{grid-template-columns:1fr minmax(160px,23%)}
+.library :is(input,select){background:white;border:1px solid #d7e2f3;padding:11px 14px;border-radius:14px;outline-color:#739ff4}
+.documentRow,.resourceGroup>div{display:grid;grid-template-columns:128px 1fr minmax(170px,28%);gap:15px;border-top:1px solid #dfe9f6;padding:16px 4px;align-items:center;overflow-wrap:anywhere}
+.documentRow a,.resourceGroup a{color:#1b55bf;display:inline}
+.documentRow a svg,.resourceGroup a svg{vertical-align:middle}
+.documentRow .text{color:#536a8c}
+.resourceGroup{margin:14px 0;padding:14px 16px 6px;background:#f2f6fd;border-radius:16px}
+.resourceGroup h4{color:var(--ink);margin:0 0 8px}
+.resourceGroup>div{grid-template-columns:1fr auto;padding:10px 0}
+.grid:is(.c5,.c6,.c7,.c8) .charge .compareBtn{padding:3px 6px}
+.grid:is(.c5,.c6,.c7,.c8) .charge .compareBtn svg{display:none}
+.suiteBox .switcher button.chip.selected,.body .switcher button.chip.selected{background:linear-gradient(135deg,#497df4,#2358d8);color:white;border-color:#4676ef}
+.planCard .cardFoot{padding:12px 0 15px}
+.plannedChoice{display:grid;grid-template-columns:1fr auto;gap:8px}
+.plannedChoice button.text{color:#904453;font-size:13px}
+.detailActions{flex-wrap:wrap}
+.pane p:empty{display:none}
+.pane .factTiles{grid-template-columns:repeat(auto-fit,minmax(158px,1fr))}
+.pane .factTiles>div{background:color-mix(in srgb,var(--wash) 68%,white);overflow-wrap:anywhere}
+.pane .factTiles b{line-height:1.65}

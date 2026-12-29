@@ -1,0 +1,79 @@
+# 竞赛探索家 · GitHub Pages 版
+
+目标仓库为 `zzb09051011-coder/competition-explorer`。本目录就是仓库根目录，站点使用相对路径，预期地址为 https://zzb09051011-coder.github.io/competition-explorer/ 。无需安装依赖，使用 Node.js >=22.16，Git 清单检查需 Git。
+
+## 本地检查与预览
+
+在仓库根目录运行以下命令。第一条检查 Git 暂存区与工作树，适用于已有完整暂存清单的仓库或干净检出。
+
+```sh
+node audit.js
+node --test test.js
+node build.js --refresh
+node audit.js --dist
+node preview.js
+```
+
+打开 http://127.0.0.1:4173/competition-explorer/ ，按 Ctrl+C 停止。若已有 dist，可直接执行最后一条。离线使用 `node build.js` 会覆盖本地 dist，只构建基础目录并标注未联网。直接打开 HTML 无法正常加载模块和 JSON。测试使用模拟响应和独立临时目录，不依赖外网。
+
+## 采集与更新
+
+基础目录 catalog.json 由内置赛事条目、公开公告链接、赛道与规则整理而来。317 项记录属于初始资料，未逐项在线复核。费用、资格、时间及往届推算仅供参考。按主办方最新原文报名。
+
+| 公开输入 | 构建时读取内容 |
+| --- | --- |
+| [牛客竞赛](https://ac.nowcoder.com/acm/contest/vip-index) | 列表首页主办方为 nowcoder.com、日期完整的赛事。按编号去重，提取报名和比赛起止时间，含近期已结束场次 |
+| [全国大学生数学建模竞赛](https://www.mcm.edu.cn/) | 首页最多 10 条匹配的站内动态标题和链接 |
+| [中国大学生计算机设计大赛](https://jsjds.blcu.edu.cn/) | 首页焦点栏匹配的站内公告标题和链接，最多 10 条 |
+
+每轮从基础目录重建，不累计线上历史。两组公告进入详情的“官方动态”，不推断报名时间。采集数量是当轮读到的条数，不代表有同等数量的新增赛事。来源可能因超时、访问限制、页面变化或无可解析记录失败。部分失败时工作流报告警告，站点“数据来源”列出失败项，仅合并成功来源，缺失来源上一轮的动态不会带入。全部失败则构建报错，不部署，已有站点维持前一次发布。动态赛事移出列表后，个人文件夹保留编号，可手动移除。
+
+## Pages 设置
+
+仓库的 Settings → Pages → Source 需选择 GitHub Actions，工作流放在默认分支。定时表达式 `0 0 * * *` 按 UTC 00:00 触发，即北京时间每天 08:00。可在 Actions 通过 Run workflow 从默认分支手动运行（`workflow_dispatch`）。不设 push 触发。任务仅在目标仓库默认分支执行。使用 Ubuntu 24.04 预装 Node，低于要求时停止。构建只读仓库，部署任务单独获得 Pages 和 OIDC 权限，仅发布 dist。
+
+[GitHub 定时任务说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) 提醒整点可能排队、延迟甚至漏跑，公开仓库连续 60 天无活动时计划任务会自动停用。可检查 Actions 状态，必要时重新启用并手动补跑。08:00 不保证发布完成。参见 [Pages 工作流说明](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。
+
+## 功能与隐私
+
+浏览、搜索、按地区与学科筛选、详情、资料、对比、规划、日历和排行在浏览器运行。地区统计替代底图。移除本机分级，保留全国目录等筛选。无在线编辑、即时全网检索、登录、共享数据库、文档解析或代报名。星标可在文件夹记录报名，计划可记录进度。
+
+收藏、进度和布局偏好仅写入当前浏览器的 localStorage，键名前缀为 competition-explorer:v1:，不跨设备同步。清除站点数据会丢失记录。存储禁用时仍可浏览。共用浏览器或同源其他页面可能读取这些信息，请勿记录敏感内容。打开外链会访问主办方网站。
+
+## 公开文件清单
+
+仅允许以下 29 个仓库文件，清单同步维护在 audit.js 和 .gitignore。请勿加入父目录、本机数据、个人记录、密钥、日志或构建产物。修改基础目录后应人工检查字段、文字及链接，再更新 audit.js 中以 LF 换行计算的 SHA-256。自动扫描不能替代人工审查。
+
+```text
+.gitignore
+.gitattributes
+.github/workflows/pages.yml
+README.md
+package.json
+catalog.json
+build.js
+audit.js
+refresh.js
+preview.js
+test.js
+web/index.html
+web/style.css
+web/suite.css
+web/atlas.css
+web/planner.css
+web/app.js
+web/advisor.js
+web/model.js
+web/atlas.js
+web/awards.js
+web/local.js
+web/notice.js
+web/planner.js
+web/progress.js
+web/resources.js
+web/icons.svg
+web/logo.svg
+web/lucide-LICENSE.txt
+```
+
+站点共 19 个文件，包含上述 web/ 中的 18 个文件（直接放在站点根目录）及构建生成的 events.json。后者仅含公开赛事 events 和来源统计 report。图标许可随站点提供。

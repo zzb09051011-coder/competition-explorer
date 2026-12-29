@@ -1,0 +1,12 @@
+{
+  "name": "competition-explorer",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.16" },
+  "scripts": {
+    "build": "node build.js",
+    "refresh": "node build.js --refresh",
+    "test": "node --test test.js",
+    "preview": "node preview.js"
+  }
+}

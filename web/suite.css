@@ -1,0 +1,82 @@
+
+.top{gap:18px}
+.top nav{gap:3px;min-width:0}
+.top nav button{padding:9px 12px;font-size:14px}
+.top .brand,.top .btn{white-space:nowrap}
+.top nav button[data-nav=smart]:not(.active){color:#6642bf}
+.smartHead,.suiteBox,.bulletin,.switcher,.advice,.progressStrip,.matchCard{border:1px solid #fff;background:var(--glass);border-radius:22px;box-shadow:var(--shadow);backdrop-filter:blur(20px)}
+.smartHead{display:flex;align-items:center;justify-content:space-between;padding:26px 30px;margin:24px 0 16px;gap:14px;flex-wrap:wrap;background:radial-gradient(ellipse at top right,#d1d4ffad,transparent 68%),linear-gradient(120deg,#fff,#daf3ffcb)}
+.smartHead p,.suiteBox p,.wizard p{margin:8px 0;line-height:1.8}
+.wizard{display:grid;justify-items:center;gap:10px;padding:60px 16px}
+.wizard>svg{color:#7052ce}
+.suiteBox{padding:18px 22px;margin-bottom:16px}
+.suiteBox .switcher{padding:0;border:0;box-shadow:none;background:none;backdrop-filter:none}
+.switcher,.pickSkills{display:flex;gap:7px;flex-wrap:wrap;padding:9px;margin:10px 0}
+.switcher .chip{font-size:14px;font-weight:550}
+.pickSkills{padding:0}
+.pickSkills label{margin:0!important}
+.pickSkills input{position:absolute;opacity:0;width:1px!important}
+.pickSkills span{cursor:pointer;display:block;border-radius:24px;border:1px solid #d6e0f1;padding:7px 13px;background:#fff}
+.pickSkills :checked+span{background:#e6ebff;color:#2157cc;border-color:#87abff}
+.pickSkills :focus-visible+span{outline:2px solid #4564ff}
+.matchGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.matchCard{padding:21px 22px 0;cursor:pointer;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.matchCard p{font-size:13px;line-height:1.65}
+.matchCard .pass{color:#087763}
+.matchCard .badges{margin:0}
+.matchCard .cardFoot{margin-top:auto;padding:14px 0}
+.matchScore{display:flex;align-items:center;color:#485ea4;font-size:12px;gap:8px}
+.matchScore b{font-weight:750;font-size:22px;color:#2458df}
+.matchScore progress{flex:1;width:1px;height:8px;appearance:none}
+.matchScore progress::-webkit-progress-bar{border-radius:8px;background:#e7edfa}
+.matchScore progress::-webkit-progress-value{border-radius:8px;background:linear-gradient(90deg,#559cff,#8667e8)}
+.moreMatch{display:flex;margin:18px auto}
+.bullet{display:flex;align-items:center;gap:15px;padding:16px 22px}
+.bullet+.bullet{border-top:1px solid var(--line)}
+.bullet>button:not(.star){display:grid;gap:5px;flex:1;justify-content:start;text-align:left;overflow-wrap:anywhere}
+.bullet b{font-size:15px}
+.bullet .star,.matchCard .star{position:static;margin-left:auto;flex-shrink:0}
+.bullet small{font-size:13px}
+.verifyLine{color:#647999;margin:10px 0;font-size:12px}
+.badges .trust{color:#5a6e91;background:#edf1fa}
+.badges .trust.up{color:#147258;background:#d6f5e8}
+.badges .trust.estimate{color:#895b09;background:#fff1c8}
+.badges .trust.down{color:#9b4c27;background:#ffeddf}
+.emblem.slate{--hi:#95a6c1;--lo:#4a5c78}
+article[data-theme=orange]{--glow:#ffdfc5}
+article[data-theme=slate]{--glow:#dbe3ed}
+article[data-theme=indigo]{--glow:#d4dcff}
+.emblem.blue{--hi:#5989f5;--lo:#1340a1}
+.emblem.indigo{--hi:#788bff;--lo:#3845ba}
+#modal.detail{width:min(779px,95vw)}
+.detail .switcher{padding:5px;background:#e8effa;gap:4px;border-radius:17px;box-shadow:none}
+.detail .switcher button{flex:1;min-height:36px;padding:4px 7px}
+.pane{min-height:210px;padding:10px 1px}
+.factTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.factTiles div,.advice{background:#eaf3ffb5;border-radius:15px;padding:12px 16px}
+.factTiles b{display:block;margin-top:5px;font-weight:600}
+.progressStrip{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;padding:10px 12px;border-radius:12px;color:#1c58cd;background:#e7efffcc;margin:10px 0;border-color:#cedeef;width:100%;font-size:13px}
+.progressStrip span{display:flex;gap:6px;align-items:center}
+.filterSection{color:var(--c);border-top:1px solid var(--line);padding-top:15px}
+.rankPanel .ranktabs{gap:6px}
+.rankPanel .ranktabs button{font-size:13px;padding-inline:11px}
+@media(max-width:1190px){
+ .top nav button{padding-inline:8px}.top{gap:10px}
+}
+@media(max-width:1060px){
+ .top{flex-wrap:wrap;padding:12px 0 8px}.top nav{order:3;width:100%;overflow-x:auto;justify-content:space-between;scrollbar-width:thin}.top .actions{margin-left:auto}
+ .matchGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ .matchGrid{grid-template-columns:1fr}.smartHead,.suiteBox{padding:16px;margin:14px 0}.smartHead h1{font-size:24px}
+ .top nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+ .top nav button{padding:7px 2px;font-size:13px}
+ .detail .switcher,.factTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.factTiles div{padding:10px 7px;font-size:13px}
+ .detail .switcher button{font-size:13px}.bullet{gap:9px;padding:13px}.bullet .emblem{display:none}.bullet b{font-size:14px}
+ .rankPanel .ranktabs{grid-template-columns:repeat(3,minmax(0,1fr))}.rankPanel .ranktabs button{font-size:12px;padding:4px;min-width:0}
+ .matchCard{padding:18px 16px 0}.bullet a{max-width:50px}.body .fields{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:no-preference){
+ .pane,.matchCard,.bulletin{animation:reveal .18s ease-out}
+ @keyframes reveal{from{opacity:.65;transform:translateY(3px)}}
+}
