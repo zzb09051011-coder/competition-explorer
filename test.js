@@ -14,7 +14,7 @@ import {planEvents} from './web/planner.js'
 const rows=catalog()
 const race='<div class="platform-item-cont"><h4><a href="/acm/contest/123">牛客测试赛</a></h4><ul><li>报名时间：2026-12-01 10:00 至 2026-12-20 20:00</li><li>比赛时间：2026-12-20 19:00 至 2026-12-20 21:00</li><li>主办方：nowcoder.com</li></ul></div>'
 const inputs=[race,'<a href="/html_cn/node/'+'a'.repeat(32)+'.html">数学建模测试公告</a>','<a href="info/1041/123.htm"><h3>计算机设计大赛测试公告</h3></a>']
-const sample=url=>inputs[sources.findIndex(s=>s.url===url)]
+const sample=url=>inputs[sources.findIndex(s=>s.url===url)]||''
 
 test('离线构建不发出请求，个人字段和非公开链接不得进入快照',async()=>{
  let calls=0
@@ -30,7 +30,7 @@ test('离线构建不发出请求，个人字段和非公开链接不得进入�
 test('抓取实际影响报名窗口，公告只更新相关赛事，不改基础目录',async()=>{
  const a=await snapshot(rows,true,u=>sample(u)+sample(u))
  const b=await snapshot(rows,true,u=>sample(u).replace('12-20 20:00','12-19 20:00'))
- assert.deepEqual(a.report.sources.map(s=>s.count),[1,1,1])
+ assert.deepEqual(a.report.sources.map(s=>s.count),[1,1,1,0,0,0])
  assert.equal(a.events.length,rows.length+1)
  const item=a.events.at(-1)
  assert.equal(item.id,'nc-123')
@@ -48,7 +48,7 @@ test('抓取实际影响报名窗口，公告只更新相关赛事，不改基�
 })
 test('部分失败、错误日期、站外链接、空页面和全失败',async()=>{
  const partial=await snapshot(rows,true,u=>sample(u).replace('12-01','02-30').replace('info/1041','//invalid.example'))
- assert.deepEqual(partial.report.sources.map(s=>s.ok),[false,true,false])
+ assert.deepEqual(partial.report.sources.map(s=>s.ok),[false,true,false,false,false,false])
  await assert.rejects(snapshot(rows,true,()=>''),/全部公开来源失败/)
  await assert.rejects(snapshot(rows,true,()=>{throw Error()}),/全部公开来源失败/)
 })
@@ -104,7 +104,7 @@ test('工作流命令、文档、版本和脚本一致',()=>{
  for(const command of ['node audit.js','node --test test.js','node build.js --refresh','node audit.js --dist']){
   assert(workflow.includes(command)&&doc.includes(command))
  }
- for(const term of ['0 0 * * *','workflow_dispatch','>=22.16','zzb09051011-coder/dreams-set-sail']){
+ for(const term of ['0 0,4,12 * * *','workflow_dispatch','>=22.16','zzb09051011-coder/dreams-set-sail']){
   assert(workflow.includes(term)&&doc.includes(term))
  }
  assert(workflow.includes('path: dist'))
@@ -142,4 +142,27 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
  assert.equal((await fetch(origin+base+'events.json',{method:'POST'})).status,404)
  fs.writeFileSync(path.join(tmp,'dist','unexpected.txt'),'PRIVATE_SENTINEL')
  assert.throws(run)
+})
+test('专项赛去重、国际比赛时区、部分失败保留与七天过期',async()=>{
+ const now=instant('2026-12-10T12:00')
+ const design='<li class="match-item"><a href="/articleDetail/999999"><div class="name fnt_20">青年创想专项赛</div></a><div>截稿：2027-06-01 17:00</div></li>'
+ const pages=[...inputs,design+design+design.replace('999999','999998').replace('06-01','02-30'),
+  JSON.stringify({status:'OK',result:[{id:2306,phase:'BEFORE',name:'Hello 2027',startTimeSeconds:instant('2027-01-05T12:00')/1000,durationSeconds:7200}]}),
+  '<div id="contest-table-upcoming"><table><tr><td><time>2027-01-02 21:00:00+0900</time><a href="/contests/abc491">AtCoder Beginner Contest 491</a></td><td>01:40</td></tr></table></div>']
+ const first=await snapshot(rows,true,url=>pages[sources.findIndex(s=>s.url===url)],null,now)
+ assert.deepEqual(first.report.sources.map(s=>s.count),[1,1,1,1,1,1])
+ const get=id=>first.events.find(x=>x.id===id)
+ assert.equal(get('design-999999').end,'2027-06-01T17:00')
+ assert.equal(get('cf-2306').stages[0].end,'2027-01-05T14:00')
+ assert.equal(get('atcoder-abc491').stages[0].start,'2027-01-02T20:00')
+ validate(first.events,first.report)
+ const onlyOne=url=>url===sources[2].url?inputs[2]:''
+ const second=await snapshot(rows,true,onlyOne,first,now+60000)
+ assert.equal(second.report.sources[1].ok,false)
+ assert.equal(second.report.sources[1].count,0)
+ assert.equal(second.report.sources[1].retainedAt,now)
+ assert(second.events.some(x=>x.id==='cf-2306'))
+ const expired=await snapshot(rows,true,onlyOne,second,now+8*86400000)
+ assert(!expired.events.some(x=>x.id==='cf-2306'))
+ await assert.rejects(snapshot(rows,true,()=>'',first,now+60000),/全部公开来源失败/)
 })

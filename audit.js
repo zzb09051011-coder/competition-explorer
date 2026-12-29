@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import path from 'node:path'
 
-export const assets='index.html style.css suite.css atlas.css planner.css app.js advisor.js model.js atlas.js awards.js local.js notice.js planner.js progress.js resources.js icons.svg logo.svg lucide-LICENSE.txt'.split(' ')
+export const assets='index.html style.css suite.css planner.css app.js advisor.js model.js awards.js local.js notice.js planner.js progress.js resources.js icons.svg logo.svg trophy.png lucide-LICENSE.txt'.split(' ')
 export const output=[...assets,'events.json'].sort()
 const files=['.gitignore .gitattributes .github/workflows/pages.yml README.md package.json catalog.json build.js audit.js refresh.js preview.js test.js'.split(' '),assets.map(f=>'web/'+f)].flat().sort()
 const digest='3e31344565ecf43bdd2b1f27b0fca922572196558f6f91369ca777320286cd52'
@@ -13,6 +13,11 @@ const digest='3e31344565ecf43bdd2b1f27b0fca922572196558f6f91369ca777320286cd52'
 export function read(file){
  const st=fs.lstatSync(file)
  assert(st.isFile()&&st.nlink===1,'禁止链接或特殊文件 '+file)
+ if(file.endsWith('/trophy.png')){
+  const bytes=fs.readFileSync(file)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),'760c490fe82d7306f4a90fdbfb7bf9037cdbe5564396cf953aa63dca0d4c365d','奖杯插图已变化，请先重新审核')
+  return bytes
+ }
  const text=fs.readFileSync(file,'utf8').replaceAll('\r\n','\n')
  assert(!/(?:[A-Z]:[\\/]Users[\\/]|(?<![\w.])\/home\/[^/\s]+\/|-----BEGIN [A-Z ]*PRIVATE KEY|github_pat_\w{12}|gh[pousr]_\w{20}|AKIA[A-Z0-9]{16}|Bearer\s+[\w.-]{16}|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:password|token|api[_-]?key|secret)\s*["']?\s*[:=]\s*["'][^"']{6,})/i.test(text),'疑似私有信息 '+file)
  return text
@@ -47,11 +52,11 @@ export function validate(events,report={}){
 export function auditOutput(){
  directory('dist')
  assert.deepEqual(fs.readdirSync('dist').sort(),output)
- for(const file of assets)assert.equal(read('dist/'+file)===read('web/'+file),true,'静态文件不匹配 '+file)
+ for(const file of assets)assert(Buffer.from(read('dist/'+file)).equals(Buffer.from(read('web/'+file))),'静态文件不匹配 '+file)
  const {events,report,...extra}=JSON.parse(read('dist/events.json'))
  assert.deepEqual(Object.keys(extra),[])
  validate(events,report)
- assert.equal(events.length,report.base+(report.sources.find(s=>s.id==='nowcoder')?.count||0))
+ assert.equal(events.length,report.base+report.sources.reduce((sum,s)=>sum+(s.added||0),0))
  console.log('发布文件',output.length,'赛事',events.length)
 }
 
@@ -62,6 +67,10 @@ if(path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  assert.deepEqual(tracked,files,'Git 文件清单不匹配')
  for(const file of files){
   const text=read(file)
+  if(Buffer.isBuffer(text)){
+   assert(execFileSync('git',['show',':'+file],{maxBuffer:2000000}).equals(text),'暂存插图不匹配')
+   continue
+  }
   assert(git('show',':'+file).replaceAll('\r\n','\n')===text,'暂存内容不一致 '+file)
  }
  validate(catalog())

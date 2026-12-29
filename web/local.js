@@ -1,5 +1,5 @@
-import {stages} from './advisor.js'
-import {cards} from './model.js'
+import {stages,conditions} from './advisor.js'
+import {cards,provinces,instant} from './model.js'
 
 const prefix='competition-explorer:v1:'
 export const folderKey=prefix+'folders'
@@ -17,7 +17,7 @@ export function readFolders(){
  try{
   const folders=JSON.parse(value??'[]')
   if(!Array.isArray(folders)||folders.some(f=>!f||typeof f.name!=='string'||!/^[a-f0-9-]{36}$/.test(f.id)||
-   !Array.isArray(f.items)||f.items.some(id=>typeof id!=='string'||!/^[-\w]+$/.test(id))))throw Error()
+   !Array.isArray(f.items)||f.items.some(id=>typeof id!=='string'||!/^[-\w]+(?:~[A-Za-z0-9_.!()*%~-]+)?$/.test(id))))throw Error()
   return folders
  }catch{throw Error('无法读取本地收藏。已保留原数据，暂停写入。')}
 }
@@ -69,4 +69,105 @@ export function updateFolders(db,{op,folderId,name,eventId,plan}){
  }
 
  return {id}
+}
+
+export const entryKey=prefix+'entries'
+function publicLink(value){
+ if(!value)return ''
+ try{
+  const u=new URL(value)
+  if(!/^https?:$/.test(u.protocol)||u.username||u.password||u.port||!/\.[a-z]{2,}$/i.test(u.hostname)||/[?&](?:token|password|key|signature|secret)=/i.test(u.href))throw Error()
+  return u.href
+ }catch{throw Error('请填写不含凭据的公开 HTTP 或 HTTPS 网址')}
+}
+function localEntry(raw){
+ const url=publicLink
+ if(!/^personal-[a-f0-9-]{36}$/.test(raw.id))throw Error('记录编号无效')
+
+ const str=(v,len=200)=>String(v??'').trim().slice(0,len)
+ const req=(v,label)=>{const t=str(v);if(!t)throw Error('请填写'+label);return t}
+
+ function window(o){
+  const start=str(o.start),end=str(o.end)
+  for(const s of [start,end]){
+   if(s&&(!/^20\d\d-\d\d-\d\d(?:T\d\d:\d\d)?$/.test(s)||!Number.isFinite(instant(s))||new Date(instant(s)+28800000).toISOString().slice(0,s.length)!==s))throw Error('日期格式无效')
+  }
+  if(instant(start)>instant(end,true))throw Error('截止时间不能早于报名开始')
+  return {start,end}
+ }
+ function fee(f){
+  if(!f||!f.person&&!f.team&&!f.free)return null
+  if(f.free&&(f.person||f.team))throw Error('免费与收费不能同时填写')
+  const amount=v=>{
+   if(!v)return null
+   if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(v)||+v<=0)throw Error('金额需为正数')
+   return +v
+  }
+  return {currency:f.currency==='USD'?'USD':'CNY',free:!!f.free,person:amount(f.person),team:amount(f.team),source:url(f.source)||url(raw.source)||url(raw.site),note:str(f.note)}
+ }
+ let awards=null
+ if(raw.total||raw.winners||raw.awardSource){
+  const total=Number(raw.total),winners=Number(raw.winners)
+  if(!Number.isSafeInteger(total)||!Number.isSafeInteger(winners)||total<1||winners<0||winners>total||raw.winners===''||!raw.awardSource)throw Error('请核对参赛数、获奖数和统计依据')
+  awards={total,winners,note:str(raw.awardNote),source:url(raw.awardSource)}
+ }
+ let prize=null
+ if(raw.prizeAmount){
+  if(!Number.isSafeInteger(+raw.prizeAmount)||+raw.prizeAmount<=0||!raw.prizeSource)throw Error('请填写人民币单项奖金及依据链接')
+  prize={amount:+raw.prizeAmount,source:url(raw.prizeSource),note:req(raw.prizeNote,'奖项名称和届次'),manual:true}
+ }
+ const published=str(raw.published)
+ if(published&&(!/^20\d\d-\d\d-\d\d$/.test(published)||!Number.isFinite(Date.parse(published))||new Date(published).toISOString().slice(0,10)!==published||instant(published)>Date.now()))throw Error('请核对官方发布日期')
+ const w=window(raw)
+ const tracks=raw.tracks.slice(0,100).map(t=>({fee:fee(t.fee),split:!!t.split,name:req(t.name,'赛道名称'),tip:str(t.tip,1800),team:str(t.team),...window(t)}))
+ for(const t of tracks)window({start:t.start||w.start,end:t.end||w.end})
+ if(new Set(tracks.map(t=>t.name)).size!==tracks.length)throw Error('同一赛事的组别名称须唯一')
+ if(!raw.site)throw Error('请填写官网链接')
+ const tags=[...new Set(raw.tags.map(s=>str(s,30)).filter(Boolean))].slice(0,40)
+ if(raw.nationalAccess&&!raw.accessSource)throw Error('请提供公告中允许跨省参赛的依据链接')
+ const rank=raw.rank?Number(raw.rank):''
+ if(rank&&(!Number.isInteger(rank)||rank<1||rank>99999))throw Error('排名应为正整数')
+ if(rank&&!raw.rankSource)throw Error('请填写排名依据链接')
+ const min=Number(raw.min)||null,max=Number(raw.max)||null
+ if([min,max].some(t=>t!==null&&(!Number.isInteger(t)||t<1||t>9999))||min&&max&&min>max)throw Error('请检查组队人数范围')
+ const kind=['社会赛事','地方政府','团学赛事'].includes(raw.kind)?raw.kind:'学科竞赛'
+ const profile=[str(raw.intro,1500),min,max,str(raw.mentor),str(raw.teamRule)]
+
+ if(!tags.length)throw Error('请至少选择一个学科或填写标签')
+ const rules={}
+ for(const [key,[, ...options]] of Object.entries(conditions)){
+  const value=raw['rule_'+key]
+  if(options.includes(value))rules[key]=value
+ }
+ const site=url(raw.site)
+ return {id:raw.id,personal:true,site,source:url(raw.source)||site,accessSource:url(raw.accessSource),
+  name:req(raw.name,'赛事名称'),organizer:req(raw.organizer,'主办方'),edition:str(raw.edition),kind,
+  province:provinces.includes(raw.province)?raw.province:'全国',orgs:raw.orgs.map(v=>str(v,40)),
+  profile,tracks,tags,guide:str(raw.guide,3000),fee:fee(raw.fee),nationalAccess:!!raw.nationalAccess,
+  rank,rankLabel:str(raw.rankLabel),rankSource:url(raw.rankSource),conditions:rules,finished:!!raw.finished,
+  focus:!!raw.focus,published,awards,prize,...w}
+}
+function stored(){
+ try{
+  const rows=JSON.parse(localStorage.getItem(entryKey)??'[]')
+  if(!Array.isArray(rows))throw Error()
+  rows.forEach(localEntry)
+  return rows
+ }catch{throw Error('无法读取自录赛事，请检查此浏览器的本地存储。原数据已保留。')}
+}
+export function personalEvents(){
+ return stored().map(localEntry)
+}
+export function savePersonal(raw,events){
+ const list=stored()
+ if(raw.id&&!list.some(r=>r.id===raw.id))throw Error('自录赛事已移除')
+ const data={...raw,id:raw.id||'personal-'+crypto.randomUUID()}
+ const item=localEntry(data)
+ const norm=s=>s.normalize('NFKC').replace(/\s+/g,'').toLowerCase()
+ if([...events,...list].some(x=>x.id!==item.id&&x.province===item.province&&norm(x.name)===norm(item.name)))throw Error('该地区已收录同名赛事')
+ persist('entries',[data,...list.filter(r=>r.id!==item.id)])
+ return item.id
+}
+export function removePersonal(id){
+ persist('entries',stored().filter(r=>r.id!==id))
 }

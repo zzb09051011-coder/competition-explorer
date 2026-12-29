@@ -33,7 +33,7 @@ nav button.active,.toggle .on{background:linear-gradient(#eff6ff,#dceaff);color:
 @keyframes spin{to{transform:rotate(360deg)}}
 .hero,.filterBox,article,.calendar,.logs,.rankPanel,.empty,.rankList{background:var(--glass);border:1px solid #ffffffed;box-shadow:var(--shadow);border-radius:24px;backdrop-filter:blur(18px)}
 .hero{position:relative;isolation:isolate;overflow:hidden;padding:26px 36px 27px;margin:24px 0 16px;background:linear-gradient(110deg,#f5fbff 0%,#e7efff 36%,#cbd9ff 75%);box-shadow:0 9px 30px #4074bf0e,inset 0 1px 2px #fff}
-.hero:after{content:'';position:absolute;inset:0 0 0 auto;width:50%;background:repeating-radial-gradient(circle at 69% 60%,transparent 0 25px,#ffffff70 26px 27px,transparent 28px 46px),linear-gradient(125deg,transparent,#90afff);mask-image:linear-gradient(90deg,transparent,#000 29%);z-index:-1}
+.hero:after{content:'';position:absolute;inset:0 0 0 auto;width:50%;background:url(trophy.png) no-repeat right center;background-size:100% 100%;mask-image:linear-gradient(90deg,transparent,#000 29%);z-index:-1}
 .hero:before{content:'';position:absolute;width:72%;height:240%;left:-17%;top:53%;border-radius:50%;transform:rotate(-11deg);background:linear-gradient(110deg,#fff8,transparent 70%);border-top:1px solid #ffffffc9;z-index:-1}
 .hero h1{font-size:32px;font-weight:750;letter-spacing:1px;color:#122953}
 #stats{gap:16px;color:#526483;margin:7px 0 19px;font-size:14px}
@@ -355,9 +355,12 @@ article[data-theme]:hover{box-shadow:0 9px 22px #50658722}
  .subjectRow .chip{padding:3px 9px;font-size:12px}
 }
 
-.places{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:16px 8px}
-.places button{justify-content:space-between;background:#fff;padding:10px 12px;border-radius:12px}
-.places b{color:var(--c)}
-.places button[aria-pressed=true],.places button:hover{background:var(--c);color:white}
-.places button:is([aria-pressed=true],:hover) b{color:inherit}
+
+
+
+
+
 .report{line-height:1.9;padding:24px}.report p,.privacy{margin:12px 0 20px}
+.modalTop{z-index:12}.modalTop button[data-act=close]{width:40px;height:40px;background:#e7efff;color:#1e417a;border:1px solid #d2dff6;border-radius:50%}
+.modalTop button[data-act=close]:hover{background:#245cdd;color:white}
+.modalTop button[data-act=close] svg{width:22px;height:22px;stroke-width:2.4}

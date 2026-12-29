@@ -1,8 +1,7 @@
-import {setting,persist,folderKey,readFolders,saveFolder} from './local.js'
+import {entryKey,personalEvents,savePersonal,removePersonal,setting,persist,folderKey,readFolders,saveFolder} from './local.js'
 import {planEvents,bands,trackFacts} from './planner.js'
 import {resourceKinds,resourcesFor} from './resources.js'
 import {resultDefaults,awardLabel,awardMatches,awardRows,hasAwardFilter} from './awards.js'
-import {drawAtlas,state as mapState} from './atlas.js'
 import {progress,phase,remaining} from './progress.js'
 import {conditions,conditionDefaults,variants,fits,skills,stages,prep,match,radar,radarTabs,practical,otherRanks,trust} from './advisor.js'
 import {normalizeNotice} from './notice.js'
@@ -10,7 +9,7 @@ import {category,eligible,feeText,charges,cards,forecast,metrics,factors,presets
 const $=s=>document.querySelector(s)
 const modal=$('#modal')
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
-const ico=(id,n=17)=>`<svg width="${n}" height="${n}" aria-hidden="true"><use href="icons.svg#${id}"/></svg>`
+const ico=(id,n=17)=>id==='X'?`<svg width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" fill="none"/></svg>`:`<svg width="${n}" height="${n}" aria-hidden="true"><use href="icons.svg#${id}"/></svg>`
 const link=(href,l,cl='')=>!/^https?:\/\//.test(href)?'<small>官网待核实</small>':`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="${cl}">${esc(l)} ${ico('ArrowUpRight',16)}</a>`
 const day=v=>v?v.slice(0,10).replaceAll('-','.'): '待确认'
 const date=v=>v?day(v)+(v.length>10?' '+v.slice(11):''):'待确认'
@@ -19,8 +18,8 @@ const stamp=v=>v?date(zone(v)):'尚未检查'
 const opts=(list,val)=>list.map(s=>`<option ${s===val?'selected':''}>${esc(s)}</option>`).join('')
 const act=(key,title,ic='',cl='',id='')=>`<button class="${cl}" data-act="${key}" data-id="${id}" title="${esc(title)}" aria-label="${esc(title)}">${ic?ico(ic):''}${
 cl.includes('only')?'':esc(title)}</button>`
-const pages={home:'赛事广场',smart:'参赛规划',atlas:'地区分布',intel:'赛事情报',ranks:'排行榜',calendar:'报名日历',stars:'我的收藏',}
-const defaultFilters=()=>({...conditionDefaults,...resultDefaults,kind:'全部',org:'全部',scope:'全部',size:'全部',q:'',group:'全部',tag:'全部',region:'全部地区',status:'全部',label:'',sort:'综合排序'})
+const pages={home:'赛事广场',smart:'参赛规划',intel:'赛事情报',ranks:'排行榜',calendar:'报名日历',stars:'我的报名',history:'同步记录'}
+const defaultFilters=()=>({...conditionDefaults,...resultDefaults,kind:'全部',org:'全部',scope:'全部',size:'全部',q:'',group:'全部',tag:'全部',region:'重庆',status:'全部',label:'',sort:'综合排序'})
 let db={events:[],folders:[]},page='home',f=defaultFilters(),layout=setting('layout','grid')==='list'?'list':'grid',expanded=false,month=zone(Date.now()).slice(0,7),calStars=false,dialogType='',detailID='',timer
 let cols=Math.min(8,Math.max(2,parseInt(setting('cols',3))||3)),screenPage=0
 let roots=[]
@@ -35,45 +34,89 @@ function loadPersonal(){
   x.signedAt=Math.min(...folders.map(v=>v.registered?.[x.id]||0))
  }
 }
-async function reload(){
- if(!db.report){
-  const res=await fetch(new URL('./events.json',import.meta.url),{cache:'no-cache',credentials:'omit',redirect:'error'})
-  if(!res.ok)throw Error()
-  const snapshot=await res.json()
-  roots=snapshot.events
-  db.events=roots.flatMap(cards)
-  db.report=snapshot.report
- }
+let latest,checking=false,deferred=false
+function redraw(){
+ const active=document.activeElement
+ const input=['q','resourceSearch'].includes(active?.id)?active:null
+ const caret=input?[input.selectionStart,input.selectionEnd]:null
+ const y=window.scrollY,top=modal.scrollTop
+ let own=[]
+ try{own=personalEvents()}catch(err){toast(err.message)}
+ roots=[...own,...structuredClone(latest.events)]
+ db.events=roots.flatMap(cards)
+ db.report=latest.report
  loadPersonal()
- comparisonBar()
  header()
  render()
+ comparisonBar()
+ if(modal.open&&dialogType==='detail'){
+  if(eventBy(detailID))detail(detailID)
+  else{modal.close();toast('本期数据中已无此赛事，收藏记录仍保留')}
+ }else if(modal.open&&dialogType==='compare'){
+  if(compared.size>=2)compareOpen()
+  else modal.close()
+ }
+ modal.scrollTop=top
+ if(input){
+  const renewed=document.getElementById(input.id)
+  renewed?.focus({preventScroll:true})
+  renewed?.setSelectionRange(...caret)
+ }
+ window.scrollTo(0,y)
+ deferred=false
+}
+function changed(){
+ if(modal.open&&!['detail','compare'].includes(dialogType)){deferred=true;return}
+ if(document.activeElement?.matches('select,textarea,[type=range]')){deferred=true;return}
+ redraw()
+}
+async function checkPublication(){
+ if(checking)return
+ checking=true
+ try{
+  const res=await fetch(new URL('./events.json',import.meta.url),{cache:'no-cache',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000)})
+  if(!res.ok)throw Error()
+  const next=await res.json()
+  if(!Array.isArray(next.report?.sources)||!Array.isArray(next.events)||!next.events.length||
+   next.events.some(x=>!x.name||!Array.isArray(x.tags)||!Array.isArray(x.tracks)||!Array.isArray(x.profile)))throw Error()
+  if(latest&&(next.report.at||0)<=(latest.report.at||0))return
+  const first=!latest
+  latest=next
+  changed()
+  if(!first)toast(deferred?'数据有更新，关闭当前表单后显示':'已载入最新发布的赛事数据')
+ }catch{
+  if(!latest)$('#results').textContent='赛事数据加载失败，将自动重试。'
+ }finally{checking=false}
+}
+async function reload(){
+ if(!latest)return checkPublication()
+ redraw()
 }
 window.addEventListener('storage',e=>{
- if(db.report&&(!e.key||e.key===folderKey)){
-  loadPersonal()
-  if(!modal.open)render()
-  else toast('其他标签页更新了收藏，请重新打开查看。')
- }
+ if(latest&&(!e.key||[entryKey,folderKey].includes(e.key)))changed()
 })
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkPublication()})
+window.addEventListener('online',checkPublication)
+window.addEventListener('pageshow',e=>{if(e.persisted)checkPublication()})
+document.addEventListener('focusout',()=>{if(deferred)setTimeout(()=>{if(deferred&&!modal.open)changed()},0)})
+setInterval(()=>{if(!document.hidden)checkPublication()},60000)
 function reportPage(el){
  const r=db.report
- el.innerHTML=`<div class="sectionTop"><h1>数据来源</h1></div>
+ el.innerHTML=`<div class="sectionTop"><h1>同步记录</h1></div>
  <section class="suiteBox report"><h2>${r.live?'公开来源采集 · '+stamp(r.at):'离线预览 · 未联网采集'}</h2>
- <p>北京时间。基础目录有 ${r.base} 项，日期和费用可能过期，请先查看当届公告。每天 08:00、12:00、20:00 计划采集下列来源，任务可能延迟或跳过。</p>
- ${r.sources.map(s=>`<div class="track"><b>${link(s.url,s.name)}</b>　${s.firstFailure?'首次'+esc(s.firstFailure)+'，第二次请求 · ':''}${s.ok?esc(s.kind)+' · '+s.count+' 条':r.live?esc(s.reason||'本次失败')+'，未纳入动态数据':'未请求'}</div>`).join('')}
- <p>当次采集只覆盖以上公开列表。其他赛事沿用基础目录。公告不改写报名日期。所有来源失败时保留上次发布的页面。</p>
- <h3>我的收藏</h3><p>仅存于此浏览器，不向站点提交，不代办报名。清除站点数据会丢失收藏。共用浏览器或同域其他页面可能读取这些内容，请勿填写敏感信息。</p></section>`
+ <p>后台每天按北京时间 08:00、12:00、20:00 计划采集，任务可能延迟。打开的页面会自动检查已发布的数据。</p>
+ ${r.sources.map(s=>`<div class="track"><b>${link(s.url,s.name)}</b>　${esc(s.kind)} · ${s.firstFailure?'首次'+esc(s.firstFailure)+'，第二次请求':''}${s.ok?'成功':r.live?'失败 · '+esc(s.reason||'未读到有效内容'):'未请求'}${s.retainedAt?' · 沿用 '+stamp(s.retainedAt)+' 的公开记录':''}${s.conflicts?' · 部分日期冲突，保留原值':''}</div>`).join('')}
+ <p>公告不自动改写报名日期。比赛时段与报名时间分开显示。来源全部失败时不发布，页面仍显示上次发布时的状态。完整运行记录由维护者在 Actions 查看。</p>
+ <h3>我的报名与收录</h3><p>自录赛事、收藏与进度仅保存在此浏览器，不代办报名或提交给站点。清除站点数据会丢失记录。共用浏览器或同源页面可能读取，请勿填写敏感信息。</p></section>`
 }
-
 function header(){
  $('#nav').innerHTML=Object.entries(pages).map(([k,v])=>`<button data-nav="${k}" class="${page===k?'active':''}">${v}</button>`).join('')
- $('#actions').innerHTML=act('sources',db.report.live?(db.report.sources.every(s=>s.ok)?'数据来源':'部分来源失败'):'离线目录','CircleHelp','btn secondary')
+ $('#actions').innerHTML=act('add','收录赛事','Plus','btn primary')
 }
 function render(){
  const home=page==='home'
  $('#intro').innerHTML=home?`<div class="hero ${page==='stars'?'saved':''}">
- <div class="heroHeading"><h1>${page==='home'?'发现竞赛':'我的收藏'}</h1>${locationBtn()}</div>
+ <div class="heroHeading"><h1>${page==='home'?'发现竞赛':'我的报名'}</h1>${locationBtn()}</div>
  <div id="stats"></div><form id="search">${ico('Search',21)}
  <input id="q" autocomplete="off" aria-label="搜索赛事" placeholder="搜索赛事名称、主办方或赛道" value="${esc(f.q)}">
  ${act('clear','清空搜索','X','only clear')}<button class="primary">站内搜索</button></form></div>`:''
@@ -112,7 +155,7 @@ function filterPanel(){
  const reset=act('reset','重置','RotateCcw','reset')
  panel.innerHTML=`<div class="filterBox ${page==='ranks'?'ranking':''}">
  <div class="row sourceRow">${page==='ranks'?locationBtn():'<strong>赛事类型</strong>'}<div>${types}</div>${extra}</div>
- ${page==='ranks'?'':row('学科分类',chips('group',['全部',...Object.keys(groups)]))+sub+row('收录范围 '+act('help','查看收录说明','CircleHelp','only'),chip('label','','全部')+chip('label','公开采集')+chip('label','含官网动态')+chip('label','全国榜单','全国榜单（白名单）')+chip('label','地方重点'),reset)+row('报名状态',chips('status',['全部','报名中','即将截止','即将报名','进行中','报名已截止','未开始','有时间预估','已公布截止','时间未公布']))}
+ ${page==='ranks'?'':row('学科分类',chips('group',['全部',...Object.keys(groups)]))+sub+row('收录范围 '+act('help','查看收录说明','CircleHelp','only'),chip('label','','全部')+chip('label','本地收录')+chip('label','公开采集')+chip('label','含官网动态')+chip('label','全国榜单','全国榜单（白名单）')+chip('label','地方重点'),reset)+row('报名状态',chips('status',['全部','报名中','即将截止','即将报名','进行中','报名已截止','未开始','有时间预估','已公布截止','时间未公布']))}
  ${secondary.length?row('更多条件',secondary.map(k=>act('unfilter',k==='award'?'出奖 · '+awardLabel(f):conditions[k]?conditions[k][0]+' · '+f[k]:f[k],'X','chip selected',k)).join(''),page==='ranks'?reset:''):''}</div>`
  for(const item of panel.querySelectorAll('.row>div')){
   const selected=item.querySelector('.selected')
@@ -144,7 +187,7 @@ function filtered(){
   return category(x,f)&&eligible(x,f)&&(!hasAwardFilter(f)||awardMatches(x,f).length>0)&&(f.scope==='全部'||(f.scope==='仅本地'?x.province===f.region:f.scope==='跨省开放'?!!x.accessSource&&x.province!=='全国'&&x.province!==f.region:scopeOf(x)===f.scope))&&fits(x,f)&&(!f.q||f.q.trim().split(/\s+/).every(q=>keywords.includes(norm(q))))&&
   (f.group==='全部'||disciplines(x).includes(f.group))&&(f.tag==='全部'||x.tags.includes(f.tag))&&
 
-  (!f.label||(f.label==='公开采集'?x.live:f.label==='含官网动态'?x.news?.length:f.label==='全国榜单'?!!x.number:f.label==='地方重点'&&x.focus))&&
+  (!f.label||(f.label==='本地收录'?x.personal:f.label==='公开采集'?x.live:f.label==='含官网动态'?x.news?.length:f.label==='全国榜单'?!!x.number:f.label==='地方重点'&&x.focus))&&
   (f.status==='全部'||f.status===w.status||f.status==='时间未公布'&&w.status==='待确认'||f.status==='进行中'&&w.playing||f.status==='报名已截止'&&w.closed||f.status==='有时间预估'&&!!w.estimate||f.status==='即将截止'&&urgent(w))
  }).sort((a,b)=>{
   const priority=pinOrder(a,b);if(priority)return priority
@@ -155,7 +198,7 @@ function filtered(){
   if(f.sort==='截止时间')return (x.status==='未开始')-(y.status==='未开始')||((instant(x.end,true)||Infinity)-(instant(y.end,true)||Infinity))
 
   const local=t=>t.province===f.region
-  const tier=t=>t.number?'1':t.focus?'2':'3'
+  const tier=t=>t.personal?'0':t.number?'1':t.focus?'2':'3'
   return tier(a).localeCompare(tier(b))||order.indexOf(x.status)-order.indexOf(y.status)||Number(local(b))-Number(local(a))||
    (x.status==='未开始'?(instant(y.end,true)||0)-(instant(x.end,true)||0):(instant(x.end,true)||Infinity)-(instant(y.end,true)||Infinity))
  })
@@ -201,6 +244,7 @@ function outlook(w){
  return `<section class="outlook tone-${tone}" title="${esc(heading+' · '+caption)}"><i>${ico(w.estimate?'History':icon,18)}</i><div><b>${esc(heading)}</b><small>${esc(caption)}</small></div>${metric?'<strong>'+esc(metric)+'</strong>':''}</section>`
 }
 function cardDate(x,w){
+ if(x.province==='国际线上')return '开赛 '+date(x.stages[0].start)
  if(w.closed)return '截止于 '+day(w.end)
  if(w.status==='未开始')return w.end?'往届截止 '+day(w.end):'下届时间未公布'
  if(w.status==='即将报名')return w.end?'报名截止 '+day(w.end):'报名开始 '+day(w.start)
@@ -256,12 +300,6 @@ function card(x){
 }
 function results(){
  const el=$('#results')
- if(page==='atlas'){
-  const y=el.querySelector('.mapItems')?.scrollTop||0
-  drawAtlas(el,db,f.region,{act,esc,link,locationBtn,badgeStatus})
-  el.querySelector('.mapItems').scrollTop=y
-  return
- }
  if(page==='smart'){assistant(el);return}
  if(page==='intel'){intelligence(el);return}
  if(page==='stars'){collections(el);return}
@@ -287,7 +325,7 @@ function topbar(name){return `<div class="modalTop"><h2>${name}</h2>${act('close
 
 const sections=['赛事概览','赛道介绍','参赛攻略','提交材料','历届资料','官方动态']
 function signalChip(x){
- const t=trust(x)
+ const t=x.personal?'本地收录':x.retainedAt?'沿用上次数据':x.live?'公开采集':trust(x)
  return `<span class="trust ${t==='来源异常'?'down':t.includes('官方')||t==='时间已核实'?'up':t.includes('预计')?'estimate':''}">${esc(t)}</span>`
 }
 function detail(id){
@@ -357,13 +395,16 @@ function detail(id){
  ${progress(x,f.region,esc,link,true)}
  ${resultInfo(x,true)}
  <div class="detailActions">${compareButton(x)}${x.signup&&x.signup!==x.site?link(x.signup,x.signupLabel||'报名入口','btn primary'):''}${link(x.site,x.portal||'访问官网',x.signup?'btn secondary':'btn primary')}${x.source!==x.site?link(x.source,'查看公告','btn secondary'):''}</div>
- <div class="verifyLine">${x.live?'报名与赛程采集于 '+stamp(db.report.at):'基础目录 · 日期请核对原文'}${x.news?.length?' · 最新公告见官方动态':''}</div>
+ <div class="verifyLine">${x.personal?'仅此浏览器可见':x.retainedAt?'来源失败，沿用 '+stamp(x.retainedAt):x.live?'公开采集于 '+stamp(db.report.at):'基础目录 · 日期请核对原文'}${x.newsAt?' · 公告沿用 '+stamp(x.newsAt):x.news?.length?' · 公告见官方动态':''}</div>
+ ${x.personal?'<div class="detailActions">'+act('edit','编辑赛事','SquarePen','btn secondary',x.root||x.id)+act('remove','移除赛事','Trash2','btn danger',x.root||x.id)+'</div>':''}
+ ${x.rank?link(x.rankSource,(x.rankLabel||'自填排名')+' · 第 '+x.rank+' 名'):''}
+ ${x.province==='国际线上'?'<h3>比赛时间（北京）</h3><p>'+esc(span(x.stages[0].start,x.stages[0].end))+'</p>':''}
  ${pillTabs('pane',sections,sections[detailTab])}
  <div class="pane">${panes[detailTab]}</div>
  </div>`)
 }
 function help(){
- show('help',`${topbar('收录与参赛说明')}<div class="body"><h3>收录范围</h3><p>公开采集展示本次读到的牛客赛事。含官网动态表示本次附有官网公告，可能与上次相同。参赛规则以主办方当届公告为准。</p>
+ show('help',`${topbar('收录与参赛说明')}<div class="body"><h3>收录范围</h3><p>公开采集包括后台接入的赛程和专项，沿用旧记录时单独标注。本地收录只保存在此浏览器。含官网动态表示本次附有官网公告，可能与上次相同。参赛规则以主办方当届公告为准。</p>
  <h3>全国榜单（白名单）</h3><p>“白名单”在这里是全国高校竞赛榜单的检索别名。具体组别资格请核对本届规则。</p>
  <h3>思政类</h3><p>覆盖思政教育、乡村振兴、基层治理和红色文化主题，可与学科分类、主办机构交叉筛选。</p><h3>全国榜单和排名</h3><p>预置的全国榜单标记参照《2024 全国普通高校大学生竞赛分析报告竞赛目录》。目录序号不代表名次。跨年份、跨类别的名次不可直接比较。</p>
  <h3>社会赛事</h3><p>企业、博物馆和非政府文旅机构发布的赛事归入社会赛事。政府部门发布或主办的赛事统一归入地方政府，包括文旅局、文旅厅和文旅委。学科、共青团、教育部门等标签可独立筛选。</p>
@@ -405,16 +446,78 @@ function field(label,key,value='',type='text',extra=''){
 }
 const checked=(label,key,val)=>`<label class="checkbox"><input name="${key}" type="checkbox" ${val?'checked':''}>${label}</label>`
 
-function changeMap(key,v){
- mapState[key]=v;mapState.limit=8
- if($('.mapItems'))$('.mapItems').scrollTop=0
- results()
+function inputs(obj){
+ return ['start','end'].map((key,i)=>`<div class="pair">${field(i?'截止日期':'开始日期',key,obj[key]?.slice(0,10),'date')}${field('时间（选填）',key+'Time',obj[key]?.slice(11),'time')}</div>`).join('')
 }
-document.addEventListener('change',e=>{if(e.target.id==='mapHost')changeMap('host',e.target.value)})
-
+function feeFields(f={},p=''){
+ return `<div class="fields">${field('元 / 人',p+'person',f?.person,'number','min="0.01" step="0.01"')}${field('元 / 队',p+'teamFee',f?.team,'number','min="0.01" step="0.01"')}${field('费用适用范围',p+'feeNote',f?.note)}${field('收费依据',p+'feeSource',f?.source,'url')}</div>${checked('明确免费',p+'free',f?.free)}`
+}
+function readFee(el,p=''){
+ const read=n=>el.querySelector('[name="'+p+n+'"]')
+ return {free:read('free').checked,person:read('person').value,team:read('teamFee').value,note:read('feeNote').value,source:read('feeSource').value}
+}
+function trackInput(t={}){
+ return `<fieldset class="trackInput"><div>${field('赛道名称','trackName',t.name,'text','required')}${act('dropTrack','删除赛道','Trash2','only')}</div>
+ ${field('赛道人数及组队限制（留空沿用赛事要求）','team',t.team)}<label>备赛建议<textarea name="tip" rows="2">${esc(t.tip)}</textarea></label><div class="fields">${inputs(t)}</div>${feeFields(t.fee,'t')}${checked('独立举办的专项赛，单独展示','split',t.split)}</fieldset>`
+}
+function edit(x={},candidate){
+ const draft={...x}
+ if(candidate&&!x.tracks.some(t=>t.start||t.end)){
+  if(candidate.start)draft.start=candidate.start
+  if(candidate.end)draft.end=candidate.end
+ }
+ show('edit',`${topbar(x.id?'编辑赛事':'收录赛事')}<form id="edit" data-id="${x.id||''}"><div class="body"><p class="privacy">仅保存在当前浏览器。网址供你点击查看，不会上传或加入公共采集。请勿输入敏感内容。</p>
+ ${candidate?`<p class="notice">请核对并调整对应日期后保存。分赛道日期需在下方分别填写。<br>${esc(candidate.evidence)}</p>`:''}
+ <div class="fields">
+ ${field('赛事名称 *','name',x.name,'text','required') }${field('届次 / 简称','edition',x.edition)}
+ ${field('主办方 *','organizer',x.organizer,'text','required')}
+ <label>比赛地区<select name="province">${opts(['全国',...provinces],x.province)}</select></label>
+ ${field('官网或赛事官方入口 *','site',x.site,'url',(x.id&&!x.site?'':'required ')+'placeholder="https://"')}
+ ${field('报名公告链接（可选）','source',x.source===x.site?'':x.source,'url','placeholder="公开网页或文字 PDF"')}
+ ${field('跨省参赛依据（官方链接）','accessSource',x.accessSource,'url')}
+ <div class="checks">${x.number?`<input type="hidden" name="listed" value="1">全国榜单第 ${x.number} 项`:''}${checked('地方重点','focus',x.focus)}</div>
+ ${field('全国排名（选填）','rank',x.rank,'number','min="1" max="99999"') }${field('排名年份与类别','rankLabel',x.rankLabel)}
+ </div>${field('榜单 / 排名依据链接','rankSource',x.rankSource,'url')}
+ <div class="fields"><label>赛事类别<select name="kind">${opts(['学科竞赛','团学赛事','地方政府','社会赛事'],x.kind)}</select></label></div>
+ <h3>主办机构类型</h3><div class="choose"><div><div>${organs.map(t=>`<label><input type="checkbox" name="orgs" value="${t}" ${(x.orgs||[]).includes(t)?'checked':''}><span>${t}</span></label>`).join('')}</div></div></div>
+ <h3>学科与方向 *</h3>
+ <div class="choose">${Object.entries(groups).map(([k,a])=>`<div><b>${k}</b><div>${a.map(t=>`<label><input type="checkbox" name="tags" value="${t}" ${x.tags?.includes(t)?'checked':''}><span>${t}</span></label>`).join('')}</div></div>`).join('')}</div>
+ ${field('自定义标签（用逗号分隔）','other',x.tags?.filter(t=>!Object.values(groups).flat().includes(t)).join('，'))}
+ <h3>赛事介绍与组队要求</h3><label>简介<textarea name="intro" rows="2">${esc(x.profile?.[0])}</textarea></label>
+ <div class="fields">${field('最少学生人数','min',x.profile?.[1],'number','min="1"')}${field('最多学生人数','max',x.profile?.[2],'number','min="1"')}${field('指导教师要求','mentor',x.profile?.[3])}${field('组队限制','teamRule',x.profile?.[4])}</div>
+ <details><summary>参赛条件、奖金与发布日期</summary><p>只填写有公告依据的条件。留空时沿用自动识别结果。</p>
+ <div class="fields">${Object.entries(conditions).filter(([k])=>!['work','form','cost'].includes(k)).map(([k,[label,...values]])=>choose(label,'rule_'+k,['自动识别',...values],x.conditions?.[k])).join('')}
+ ${field('官方发布日期','published',x.published,'date')}${field('单项现金奖金（元）','prizeAmount',x.prize?.amount,'number','min="1"')}
+ ${field('奖项与届次','prizeNote',x.prize?.note)}${field('奖金依据链接','prizeSource',x.prize?.source,'url')}</div></details>
+ <h3>报名费用</h3>${feeFields(x.fee)}
+ <h3>同一届、同一组别获奖统计</h3><p>请统一按人或队计数，缺数据时留空。</p><div class="fields">${field('有效参赛数','total',x.awards?.total,'number','min="1"')}${field('获奖数','winners',x.awards?.winners,'number','min="0"')}</div>${field('统计年份 / 奖项范围','awardNote',x.awards?.note)}${field('统计依据','awardSource',x.awards?.source,'url')}
+ <h3>统一报名时间</h3><p>北京时间，可留空。各赛道有独立时间时以赛道设置为准。</p>
+ <div class="fields">${inputs(draft)}</div>${checked('地方赛事面向全国征集','nationalAccess',x.nationalAccess)}${checked('本届已结束（无明确日期）','finished',x.finished)}
+ <h3>参赛指南</h3><label>参赛条件、组队和报名方式<textarea name="guide" rows="3">${esc(x.guide)}</textarea></label>
+ <h3>赛道与备赛建议</h3><div id="trackRows">${(x.tracks||[]).map(trackInput).join('')}</div>
+ ${act('addTrack','添加赛道','Plus','btn secondary')}</div>
+ <div class="modalBottom"><span id="error"></span>${act('close','取消','','btn secondary')}<button class="btn primary" type="submit">保存赛事</button></div></form>`)
+}
+function getWindow(el){
+ const read=k=>el.querySelector('[name="'+k+'"]').value
+ return Object.fromEntries(['start','end'].map(k=>[k,read(k)+(read(k)&&read(k+'Time')?'T'+read(k+'Time'):'')]))
+}
+async function saveForm(form){
+ const fd=new FormData(form)
+ const item=Object.fromEntries(fd)
+ const old=eventBy(form.dataset.id)
+ const data={...item,fee:readFee(form),orgs:fd.getAll('orgs'),...getWindow(form),id:form.dataset.id,portal:old?.site===item.site?old.portal:'',tags:[...fd.getAll('tags'),...item.other.split(/[，,]/)],tracks:[...form.querySelectorAll('fieldset')].map(t=>({fee:readFee(t,'t'),name:t.querySelector('input').value,split:t.querySelector('[name=split]').checked,team:t.querySelector('[name=team]').value,tip:t.querySelector('textarea').value,...getWindow(t)}))}
+ try{
+  const id=savePersonal(data,roots)
+  modal.close();dialogType=''
+  if(!old){f={...defaultFilters(),region:data.province==='全国'?f.region:data.province};page='home'}
+  await reload(true)
+  detail(id)
+  toast('赛事已保存在此浏览器')
+ }catch(e){$('#error').textContent=e.message}
+}
 function navigate(k){screenPage=0;
  if(k==='smart'&&pref&&pref.region!==f.region)pref={...pref,region:f.region}
- if(k==='atlas')mapState.host=f.region==='全部地区'?'全国':f.region
  const keep={region:f.region,};page=k;f={...defaultFilters(),...keep};if(k==='stars')folderId='';expanded=false;header();render();window.scrollTo(0,0)
 }
 document.addEventListener('click',async e=>{
@@ -453,11 +556,6 @@ document.addEventListener('click',async e=>{
   case 'clearCompare':compared.clear();comparisonBar();break
   case 'chooseBand':bandView=id;matchLimit=12;results();break
   case 'planPick':pickFolder(id,planRows.find(r=>r.x.id===id));break
-  case 'host':changeMap('host',id);break
-  case 'layer':changeMap('layer',id);break
-  case 'remote':changeMap('remote',!mapState.remote);break
-  case 'mapMore':mapState.limit+=12;results();break
-  case 'setHome':f.region=id;navigate('home');break
   case 'previous':case 'moreCards':screenPage+=key==='previous'?-1:1;results();$('#results').scrollIntoView();break
 
   case 'channel':screenPage=0;f.kind=['学科竞赛','地方政府','社会赛事'].includes(id)?id:'全部';f.org=id===f.kind?'全部':id;filterPanel();if($('#stats'))stats();results();break
@@ -483,7 +581,12 @@ document.addEventListener('click',async e=>{
   case 'expand':expanded=!expanded;filterPanel();break
   case 'grid':case 'list':layout=key;persist('layout',key);results();break
   case 'detail':detail(id);break
-  case 'sources':navigate('history');break
+  case 'add':edit();break
+  case 'edit':{const x=roots.find(t=>t.id===id&&t.personal);if(x)edit(x);break}
+  case 'addTrack':$('#trackRows').insertAdjacentHTML('beforeend',trackInput());$('#trackRows').lastElementChild.querySelector('input').focus();break
+  case 'dropTrack':b.closest('fieldset').remove();break
+  case 'remove':show('help',topbar('移除自录赛事')+'<div class="body">确认从此浏览器移除这场赛事？已有文件夹中的记录会保留。</div><div class="modalBottom">'+act('close','取消','','btn secondary')+act('confirmRemove','确认移除','','btn danger',id)+'</div>');break
+  case 'confirmRemove':removePersonal(id);modal.close();await reload();toast('自录赛事已移除');break
   case 'star':pickFolder(id);break
   case 'pane':detailTab=sections.indexOf(id);detail(detailID);break
   case 'prefs':prefs();break
@@ -515,7 +618,7 @@ document.addEventListener('click',async e=>{
  }
  }catch(err){toast(err.message)}
 })
-modal.addEventListener('close',()=>{if(!modal.open)dialogType=''})
+modal.addEventListener('close',()=>{if(!modal.open){dialogType='';if(deferred)changed()}})
 document.addEventListener('input',e=>{
  if(e.target.id==='resourceSearch'){libraryQuery=e.target.value;intelLimit=30;$('#resourceList').innerHTML=libraryResults();return}
  if(e.target.type==='range'){e.target.nextElementSibling.textContent=e.target.value;preview();return}if(e.target.id==='q'){screenPage=0;f.q=e.target.value;stats();results()}})
@@ -534,6 +637,7 @@ document.addEventListener('change',e=>{
  if(['sort','region'].includes(e.target.id)){screenPage=0;f[e.target.id]=e.target.value;results()}})
 document.addEventListener('submit',e=>{
  e.preventDefault()
+ if(e.target.id==='edit')return saveForm(e.target)
  if(e.target.id==='planForm')return submitPlan(e.target)
  if(e.target.id==='preferences'){
   const data=new FormData(e.target)
@@ -546,7 +650,7 @@ document.addEventListener('submit',e=>{
  }else if(e.target.id==='search'){screenPage=0;f.q=$('#q').value;stats();results()}
 
 })
-setInterval(()=>{if(db.report&&!modal.open&&page!=='history'&&!document.activeElement.matches('select,input,textarea')){if($('#stats'))stats();results()}},60000)
+setInterval(()=>{if(!document.hidden&&db.report&&!modal.open&&page!=='history'&&!document.activeElement.matches('select,input,textarea')){if($('#stats'))stats();results()}},60000)
 
 function team(x){
  const [,min,max]=x.profile
@@ -605,7 +709,7 @@ function orgsOf(x){
  return ['高校与学会']
 }
 function scopeOf(x){
- return x.province==='全国'?'全国性':['澳门','香港'].includes(x.province)?'港澳地区':'省级'
+ return x.province==='国际线上'?'国际线上':x.province==='全国'?'全国性':['澳门','香港'].includes(x.province)?'港澳地区':'省级'
 }
 let draftFilters={}
 function drawer(){
@@ -623,13 +727,13 @@ function drawer(){
  ${resultControls(d)}
  ${block('kind','赛事类别',['全部','学科竞赛','团学赛事','地方政府','社会赛事'])}
  ${block('org','主办机构',['全部','思政类',...(d.kind==='社会赛事'?['博物馆','文旅机构','大厂','企业']:d.kind==='地方政府'?['文旅机构','教育部门','共青团','博物馆']:organs)])}
- ${block('scope','赛事范围',['全部',...(d.region==='全部地区'?[]:['仅本地']),'全国性','跨省开放','省级','港澳地区'])}
+ ${block('scope','赛事范围',['全部',...(d.region==='全部地区'?[]:['仅本地']),'全国性','国际线上','跨省开放','省级','港澳地区'])}
  <h3>参赛地区 · 同时包含全国性赛事</h3><label class="select region">${ico('MapPin')}<select id="drawerRegion">${opts(['全部地区',...provinces],d.region)}</select>${ico('ChevronDown')}</label>
 
  ${block('group','学科分类',['全部',...Object.keys(groups)])}
  ${d.group==='全部'?'<p>选择学科后可继续细分方向</p>':block('tag',d.group+' · 细分方向',directionOptions(d))}
 
- ${block('label','收录范围',['','公开采集','含官网动态','全国榜单','地方重点']).replace('data-val="" class="chip ','data-val="" aria-label="全部" class="chip ').replace('></button>','>全部</button>')}
+ ${block('label','收录范围',['','本地收录','公开采集','含官网动态','全国榜单','地方重点']).replace('data-val="" class="chip ','data-val="" aria-label="全部" class="chip ').replace('></button>','>全部</button>')}
  ${block('status','报名状态',['全部','报名中','即将截止','即将报名','进行中','报名已截止','未开始','有时间预估','已公布截止','时间未公布'])}
  ${conditionFilters?'<h3 class="filterSection">参赛条件</h3>'+conditionFilters:''}
  ${block('size','组队人数',['全部','可个人参赛','2 人','3 人','4 人','5 人','6 人以上'])}
@@ -653,7 +757,7 @@ function collections(el){
  const folder=folderBy(folderId)
  if(!folder){
   folderId=''
-  el.innerHTML=`<div class="sectionTop"><h1>我的收藏</h1>${act('newFolder','新建文件夹','Plus','btn primary')}</div>
+  el.innerHTML=`<div class="sectionTop"><h1>我的报名</h1>${act('newFolder','新建文件夹','Plus','btn primary')}</div>
   <p class="privacy">收藏和计划仅在此浏览器保存。清除站点数据会丢失记录，请勿填写敏感信息。</p><div class="folderGrid">${db.folders.map((v,i)=>`<button class="folderTile" data-act="openFolder" data-id="${v.id}">${folderIcon(i)}<span><strong>${esc(v.name)}</strong><small>${v.items.length} 项赛事</small></span>${ico('ChevronRight')}</button>`).join('')}
   ${!db.folders.length?`<button class="folderTile firstFolder" data-act="newFolder">${folderIcon(0)}<span><strong>创建第一个文件夹</strong><small>仅保存在此浏览器</small></span>${ico('Plus')}</button>`:''}</div>`
   return
@@ -661,7 +765,7 @@ function collections(el){
  const saved=folder.items.map(eventBy).filter(x=>x&&(folderStage==='全部'||planOf(x.id).stage===folderStage)).sort((a,b)=>(pinSort==='节点紧迫优先'?nextDeadline(a)-nextDeadline(b):0)||(folder.registered?.[a.id]||0)-(folder.registered?.[b.id]||0))
  el.innerHTML=`<div class="sectionTop folderTop"><div>${act('openFolder','全部文件夹','FolderOpen','text')}<h1>${esc(folder.name)}</h1></div>
  <div>${act('renameFolder','重命名','','btn secondary',folder.id)}${folder.items.length?'':act('emptyFolder','删除空文件夹','','btn secondary',folder.id)}</div></div>
- <div class="pinTools"><select id="pinSort" aria-label="我的收藏排序">${opts(['节点紧迫优先','先报名优先'],pinSort)}</select></div>
+ <div class="pinTools"><select id="pinSort" aria-label="我的报名排序">${opts(['节点紧迫优先','先报名优先'],pinSort)}</select></div>
  ${folder.items.filter(id=>!eventBy(id)).map(id=>`<p>本期目录未收录 · ${esc(id)}　${act("dropExpired","移除记录","","text",id)}</p>`).join("")}
  ${folder.items.length?pillTabs('byStage',['全部',...stages],folderStage):''}
  ${!saved.length&&folder.items.length?emptyState('这个阶段暂无比赛'):saved.length?`<div class="cards savedCards">${saved.map(card).join('')}</div>`:'<div class="empty">'+ico('Star',37)+'<h3>还没有报名赛事</h3><button class="btn primary" data-nav="home">去赛事广场记录报名</button></div>'}`

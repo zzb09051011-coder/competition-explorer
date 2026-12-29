@@ -6,7 +6,7 @@ import {output,auditOutput} from './audit.js'
 
 export const base='/dreams-set-sail/'
 export function preview(dir='dist'){
- const types={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',txt:'text/plain'}
+ const types={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',png:'image/png',txt:'text/plain'}
  return http.createServer((req,res)=>{
   const route=req.url.split('?')[0]
   if(route===base.slice(0,-1)){res.writeHead(301,{Location:base});res.end();return}
