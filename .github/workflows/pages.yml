@@ -1,0 +1,51 @@
+name: Refresh competitions and deploy Pages
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: competition-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'zzb09051011-coder/competition-explorer' && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check public inputs and test
+        run: |
+          node -e "const [major, minor] = process.versions.node.split('.').map(Number); console.log(process.version); if (major < 22 || (major === 22 && minor < 16)) throw Error('Require Node.js >=22.16')"
+          node audit.js
+          node --test test.js
+      - name: Refresh public feeds and verify site
+        run: |
+          node build.js --refresh
+          node audit.js --dist
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified site
+        id: deployment
+        uses: actions/deploy-pages@v4
