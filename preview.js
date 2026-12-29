@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url'
 import path from 'node:path'
 import {output,auditOutput} from './audit.js'
 
-export const base='/competition-explorer/'
+export const base='/dreams-set-sail/'
 export function preview(dir='dist'){
  const types={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',txt:'text/plain'}
  return http.createServer((req,res)=>{

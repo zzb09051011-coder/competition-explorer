@@ -1,4 +1,5 @@
 import {instant,zone} from './web/model.js'
+import {setTimeout as sleep} from 'node:timers/promises'
 
 export const sources=[
  {id:'nowcoder',name:'牛客竞赛',kind:'报名及赛程',url:'https://ac.nowcoder.com/acm/contest/vip-index'},
@@ -15,11 +16,12 @@ function title(raw){
 function announcements(html,source){
  const list=new Map()
  for(const m of html.matchAll(/<a\b[^>]*?\shref=["']([^"']+)["'][^>]*>([\s\S]{1,900}?)<\/a>/gi)){
-  const path=m[1]
+  let path=m[1]
   let label
   if(source.id==='mcm'){
-   if(!/^\/html_cn\/node\/[a-f0-9]{32}\.html$/.test(path))continue
-   label=title(m[2])
+   if(!/^(?:https:\/\/www\.mcm\.edu\.cn\/|\.?\/)?html_cn\/node\/[a-f0-9]{32}\.html$/i.test(path))continue
+   path=new URL(path,source.url).pathname
+   label=title(m[2].replace(/<\/?(?:span|strong|em|b)\b[^>]*>/gi,''))
    if(!/数学建模|CUMCM/i.test(label))continue
   }else{
    if(!/^\/?info\/1041\/\d+\.htm$/.test(path))continue
@@ -57,17 +59,67 @@ function contests(html){
  return [...list.values()]
 }
 
+// Keep diagnostics finite and public. Never persist raw errors, redirects or response bodies.
+class FeedError extends Error {
+ constructor(reason,action='stop'){super(reason);this.action=action}
+}
+function classify(error){
+ if(error instanceof FeedError)return error
+ const code=error?.cause?.code
+ if(error?.name==='TimeoutError'||['ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT'].includes(code))return new FeedError('连接或读取超时','retry')
+ if(['ENOTFOUND','EAI_AGAIN'].includes(code))return new FeedError('DNS 解析失败','retry')
+ if(/CERT|SSL|TLS|SIGNATURE/.test(code))return new FeedError('TLS 或证书验证失败')
+ if(['ECONNRESET','ECONNREFUSED','EHOSTUNREACH','ENETUNREACH','UND_ERR_SOCKET'].includes(code))return new FeedError('网络连接失败','retry')
+ return new FeedError('读取异常')
+}
 async function request(url){
- const response=await fetch(url,{redirect:'error',credentials:'omit',signal:AbortSignal.timeout(18000)})
- if(!response.ok||!response.headers.get('content-type')?.includes('text/html'))throw Error('HTTP')
+ const response=await fetch(url,{redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(18000)})
+ const code=response.status
+ if(!response.ok||!response.headers.get('content-type')?.toLowerCase().includes('text/html')){
+  await response.body?.cancel().catch(()=>{})
+  if([401,403,407,429,451].includes(code))throw new FeedError('HTTP '+code+(code===429?' 限流':' 访问受限'))
+  if(code>=300&&code<400){
+   const location=response.headers.get('location')
+   if(url===sources[1].url&&location&&new URL(location,url).href===mcmIndex)throw new FeedError('官网首页跳转','alternate')
+   throw new FeedError('HTTP '+code+' 未跟随跳转')
+  }
+  if(!response.ok)throw new FeedError('HTTP '+code,[408,500,502,503,504].includes(code)?'retry':[404,410].includes(code)?'alternate':'stop')
+  throw new FeedError('响应不是 HTML')
+ }
  let size=0
  const chunks=[]
  for await(const chunk of response.body){
   size+=chunk.length
-  if(size>2_000_000)throw Error('size')
+  if(size>2_000_000)throw new FeedError('响应过大')
   chunks.push(chunk)
  }
- return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))
+ try{return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))}
+ catch{throw new FeedError('页面编码异常')}
+}
+const mcmIndex='https://www.mcm.edu.cn/index_cn.html'
+async function collect(source,read,entry){
+ let url=source.url
+ for(let attempt=1;attempt<=2;attempt++){
+  try{
+   const html=await read(url)
+   if(/<title[^>]*>[^<]*(?:登录|验证码|访问受限|安全验证|access denied|just a moment|captcha)|请求过于频繁|请完成安全验证|verify you are human|cf-chl-/i.test(html)){
+    throw new FeedError('站点要求验证或限制访问')
+   }
+   const rows=source.id==='nowcoder'?contests(html):announcements(html,source)
+   if(!rows.length)throw new FeedError('未匹配到有效条目，可能为空或版式变化','alternate')
+   entry.url=url
+   return rows
+  }catch(error){
+   const failure=classify(error)
+   if(attempt===2||failure.action==='stop')throw failure
+   if(failure.action==='alternate'){
+    if(source.id!=='mcm')throw failure
+    url=mcmIndex
+   }
+   entry.firstFailure=failure.message
+   if(read===request)await sleep(3000)
+  }
+ }
 }
 export async function snapshot(input,live,read=request){
  const events=structuredClone(input)
@@ -78,18 +130,16 @@ export async function snapshot(input,live,read=request){
   report.sources.push(entry)
   if(!live)continue
   try{
-   const html=await read(source.url)
-   const races=source.id==='nowcoder'
-   const rows=races?contests(html):announcements(html,source)
-   if(!rows.length)throw Error('empty')
-   if(races)events.push(...rows)
+   const rows=await collect(source,read,entry)
+   if(source.id==='nowcoder')events.push(...rows)
    else events.find(x=>x.id===source.id).news=rows
    entry.ok=true
    entry.count=rows.length
-  }catch{
-   // Never log the response, headers, or exception text.
-   if(read===request)console.warn('::warning::'+source.name+' 读取失败或格式不符，本次不含该来源动态。')
+  }catch(error){
+   entry.reason=classify(error).message
+   if(read===request)console.warn('::warning::'+source.name+' '+entry.reason+'，本次不含该来源动态。')
   }
+  if(read===request&&entry.firstFailure)console.log(source.name,'首次请求',entry.firstFailure,'再次请求',entry.ok?'成功':'失败')
  }
  if(live&&!report.sources.some(s=>s.ok))throw Error('全部公开来源失败，停止发布。')
  return {events,report}

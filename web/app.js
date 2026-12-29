@@ -61,7 +61,7 @@ function reportPage(el){
  el.innerHTML=`<div class="sectionTop"><h1>数据来源</h1></div>
  <section class="suiteBox report"><h2>${r.live?'公开来源采集 · '+stamp(r.at):'离线预览 · 未联网采集'}</h2>
  <p>北京时间。基础目录有 ${r.base} 项，日期和费用可能过期，请先查看当届公告。每天 08:00 计划采集下列来源，任务可能延迟或跳过。</p>
- ${r.sources.map(s=>`<div class="track"><b>${link(s.url,s.name)}</b>　${s.ok?esc(s.kind)+' · '+s.count+' 条':r.live?'本次失败，未纳入动态数据':'未请求'}</div>`).join('')}
+ ${r.sources.map(s=>`<div class="track"><b>${link(s.url,s.name)}</b>　${s.firstFailure?'首次'+esc(s.firstFailure)+'，第二次请求 · ':''}${s.ok?esc(s.kind)+' · '+s.count+' 条':r.live?esc(s.reason||'本次失败')+'，未纳入动态数据':'未请求'}</div>`).join('')}
  <p>当次采集只覆盖以上公开列表。其他赛事沿用基础目录。公告不改写报名日期。所有来源失败时保留上次发布的页面。</p>
  <h3>我的收藏</h3><p>仅存于此浏览器，不向站点提交，不代办报名。清除站点数据会丢失收藏。共用浏览器或同域其他页面可能读取这些内容，请勿填写敏感信息。</p></section>`
 }

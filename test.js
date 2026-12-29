@@ -52,6 +52,33 @@ test('部分失败、错误日期、站外链接、空页面和全失败',async(
  await assert.rejects(snapshot(rows,true,()=>''),/全部公开来源失败/)
  await assert.rejects(snapshot(rows,true,()=>{throw Error()}),/全部公开来源失败/)
 })
+test('数学建模来源区分临时超时、首页版式变化与访问限制',async()=>{
+ const mcm=sources.find(s=>s.id==='mcm')
+ for(const mode of ['timeout','format','blocked','dns','tls']){
+  const calls=[]
+  const result=await snapshot(rows,true,url=>{
+   if(!url.startsWith(mcm.url))return sample(url)
+   calls.push(url)
+   if(mode==='dns'||mode==='tls')throw Error('PRIVATE_SENTINEL',{cause:{code:mode==='dns'?'ENOTFOUND':'CERT_HAS_EXPIRED'}})
+   if(mode==='blocked')return '<title>安全验证</title>'
+   if(calls.length===1){
+    if(mode==='format')return '<html></html>'
+    throw new DOMException('PRIVATE_SENTINEL','TimeoutError')
+   }
+   return inputs[1].replace('/html_cn/','html_cn/')
+  })
+  const report=result.report.sources.find(s=>s.id==='mcm')
+  assert.equal(calls.length,['blocked','tls'].includes(mode)?1:2)
+  assert.equal(report.ok,['timeout','format'].includes(mode))
+  if(mode==='format')assert.equal(report.url,'https://www.mcm.edu.cn/index_cn.html')
+  if(mode==='timeout')assert.match(report.firstFailure,/超时/)
+  if(mode==='blocked')assert.match(report.reason,/验证/)
+  if(mode==='dns')assert.match(report.reason,/DNS/)
+  if(mode==='tls')assert.match(report.reason,/TLS/)
+  assert(!JSON.stringify(result).includes('PRIVATE_SENTINEL'))
+  assert.equal(result.events.find(x=>x.id==='mcm').news?.length||0,report.ok?1:0)
+ }
+})
 test('筛选、规划及本地收藏增删与进度',()=>{
  const item=rows.find(x=>x.id==='mcm')
  assert(eligible(item,{region:'重庆'}))
@@ -68,11 +95,16 @@ test('筛选、规划及本地收藏增删与进度',()=>{
 test('工作流命令、文档、版本和脚本一致',()=>{
  const read=name=>fs.readFileSync(name,'utf8')
  const workflow=read('.github/workflows/pages.yml'),doc=read('README.md')
- assert.equal(JSON.parse(read('package.json')).engines.node,'>=22.16')
+ const pkg=JSON.parse(read('package.json'))
+ assert.equal(pkg.engines.node,'>=22.16')
+ assert.equal(pkg.name,'dreams-set-sail')
+ assert.equal(base,'/dreams-set-sail/')
+ assert(doc.includes('https://zzb09051011-coder.github.io'+base))
+ assert(doc.includes('http://127.0.0.1:4173'+base))
  for(const command of ['node audit.js','node --test test.js','node build.js --refresh','node audit.js --dist']){
   assert(workflow.includes(command)&&doc.includes(command))
  }
- for(const term of ['0 0 * * *','workflow_dispatch','>=22.16','zzb09051011-coder/competition-explorer']){
+ for(const term of ['0 0 * * *','workflow_dispatch','>=22.16','zzb09051011-coder/dreams-set-sail']){
   assert(workflow.includes(term)&&doc.includes(term))
  }
  assert(workflow.includes('path: dist'))
@@ -94,6 +126,9 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
  t.after(()=>server.close())
  await once(server,'listening')
  const origin='http://127.0.0.1:'+server.address().port
+ const redirect=await fetch(origin+base.slice(0,-1),{redirect:'manual'})
+ assert.equal(redirect.status,301)
+ assert.equal(redirect.headers.get('location'),base)
  for(const name of output){
   const res=await fetch(origin+base+(name==='index.html'?'':name))
   assert.equal(res.status,200)
