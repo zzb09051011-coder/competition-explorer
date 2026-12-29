@@ -16,12 +16,10 @@
 !/web/index.html
 !/web/style.css
 !/web/suite.css
-!/web/atlas.css
 !/web/planner.css
 !/web/app.js
 !/web/advisor.js
 !/web/model.js
-!/web/atlas.js
 !/web/awards.js
 !/web/local.js
 !/web/notice.js
@@ -31,3 +29,4 @@
 !/web/icons.svg
 !/web/logo.svg
 !/web/lucide-LICENSE.txt
+!/web/trophy.png
