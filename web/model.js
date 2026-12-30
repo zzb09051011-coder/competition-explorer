@@ -143,6 +143,7 @@ export function forecast(w){
 export function kindOf(x){
  const orgs=x.orgs||[]
  if(x.kind==='地方政府'||orgs.includes('地方政府'))return '地方政府'
+ if(x.listed&&x.academic&&orgs.includes('教育部门'))return '学科竞赛'
  if([x.source,x.site].some(s=>{
   if(!s)return false
   try{return /(?:^|\.)gov\.(?:cn|hk|mo|tw)$/.test(new URL(s).hostname.replace(/\.$/,''))}catch{return false}

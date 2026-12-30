@@ -364,3 +364,9 @@ article[data-theme]:hover{box-shadow:0 9px 22px #50658722}
 .modalTop{z-index:12}.modalTop button[data-act=close]{width:40px;height:40px;background:#e7efff;color:#1e417a;border:1px solid #d2dff6;border-radius:50%}
 .modalTop button[data-act=close]:hover{background:#245cdd;color:white}
 .modalTop button[data-act=close] svg{width:22px;height:22px;stroke-width:2.4}
+.importBox{padding:14px 16px;background:#eff5ff;border:1px solid #d6e5ff;border-radius:18px;margin-bottom:18px}
+.importBox h3{margin:0 0 10px}.importRow{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.importRow label{flex:1 1 240px}
+.importRow .btn{margin-bottom:10px}.importBox p{font-size:12px;margin:8px 0 0;color:#526888}
+.importBox summary{cursor:pointer;color:#2656b7;font-size:13px}.importBox textarea{width:100%;margin-top:8px}
+#recognition:not(:empty){padding:10px 12px;background:white;color:#214a8d;margin-top:10px;border-radius:12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
+#recognition button{display:flex;white-space:normal;margin:6px 0}

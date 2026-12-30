@@ -8,6 +8,8 @@
 !/README.md
 !/package.json
 !/catalog.json
+!/official.json
+!/web/intake.js
 !/build.js
 !/audit.js
 !/refresh.js

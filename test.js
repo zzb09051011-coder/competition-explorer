@@ -30,7 +30,7 @@ test('离线构建不发出请求，个人字段和非公开链接不得进入�
 test('抓取实际影响报名窗口，公告只更新相关赛事，不改基础目录',async()=>{
  const a=await snapshot(rows,true,u=>sample(u)+sample(u))
  const b=await snapshot(rows,true,u=>sample(u).replace('12-20 20:00','12-19 20:00'))
- assert.deepEqual(a.report.sources.map(s=>s.count),[1,1,1,0,0,0])
+ assert.deepEqual(a.report.sources.map(s=>s.count),[1,1,1,0,0,0,0])
  assert.equal(a.events.length,rows.length+1)
  const item=a.events.at(-1)
  assert.equal(item.id,'nc-123')
@@ -48,7 +48,7 @@ test('抓取实际影响报名窗口，公告只更新相关赛事，不改基�
 })
 test('部分失败、错误日期、站外链接、空页面和全失败',async()=>{
  const partial=await snapshot(rows,true,u=>sample(u).replace('12-01','02-30').replace('info/1041','//invalid.example'))
- assert.deepEqual(partial.report.sources.map(s=>s.ok),[false,true,false,false,false,false])
+ assert.deepEqual(partial.report.sources.map(s=>s.ok),[false,true,false,false,false,false,false])
  await assert.rejects(snapshot(rows,true,()=>''),/全部公开来源失败/)
  await assert.rejects(snapshot(rows,true,()=>{throw Error()}),/全部公开来源失败/)
 })
@@ -115,7 +115,7 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
  const tmp=fs.mkdtempSync(path.resolve('.test-'))
  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}))
  fs.mkdirSync(path.join(tmp,'web'))
- for(const name of ['package.json','catalog.json','audit.js','build.js','refresh.js','preview.js',...assets.map(f=>'web/'+f)]){
+ for(const name of ['package.json','catalog.json','official.json','audit.js','build.js','refresh.js','preview.js',...assets.map(f=>'web/'+f)]){
   fs.copyFileSync(name,path.join(tmp,name))
  }
  fs.mkdirSync(path.join(tmp,'data'))
@@ -150,7 +150,7 @@ test('专项赛去重、国际比赛时区、部分失败保留与七天过期',
   JSON.stringify({status:'OK',result:[{id:2306,phase:'BEFORE',name:'Hello 2027',startTimeSeconds:instant('2027-01-05T12:00')/1000,durationSeconds:7200}]}),
   '<div id="contest-table-upcoming"><table><tr><td><time>2027-01-02 21:00:00+0900</time><a href="/contests/abc491">AtCoder Beginner Contest 491</a></td><td>01:40</td></tr></table></div>']
  const first=await snapshot(rows,true,url=>pages[sources.findIndex(s=>s.url===url)],null,now)
- assert.deepEqual(first.report.sources.map(s=>s.count),[1,1,1,1,1,1])
+ assert.deepEqual(first.report.sources.map(s=>s.count),[1,1,1,1,1,1,0])
  const get=id=>first.events.find(x=>x.id===id)
  assert.equal(get('design-999999').end,'2027-06-01T17:00')
  assert.equal(get('cf-2306').stages[0].end,'2027-01-05T14:00')
@@ -165,4 +165,114 @@ test('专项赛去重、国际比赛时区、部分失败保留与七天过期',
  const expired=await snapshot(rows,true,onlyOne,second,now+8*86400000)
  assert(!expired.events.some(x=>x.id==='cf-2306'))
  await assert.rejects(snapshot(rows,true,()=>'',first,now+60000),/全部公开来源失败/)
+})
+
+import {extract,officialURL,byLink} from './web/intake.js'
+import {officialSources} from './refresh.js'
+
+test('链接规范化、同站不同公告与受限网址',()=>{
+ const link='https://example.org/c?id=5'
+ assert.equal(officialURL(link+'&utm_source=preview#top'),link)
+ assert.equal(byLink([{site:link},{site:link+'1'}],link+'#notice').length,1)
+ for(const u of ['file:///x','https://127.0.0.1/','https://localhost/','https://example.org/?%74oken=x','http://example.org/','https://example.org:444/'])assert.throws(()=>officialURL(u))
+ assert.throws(()=>officialSources(rows,['https://www.mcm.edu.cn/']),/原赛事编号/)
+ assert.throws(()=>officialSources(rows,[link,link+'1']),/重复/)
+ assert.equal(officialSources(rows,JSON.parse(fs.readFileSync('official.json'))).length,8)
+})
+test('只读取赛事文本，识别主办、届次与报名窗口，排除错误和冲突日期',()=>{
+ const html='<title>关于举办第七届全国大学生英语竞赛的通知</title><script>报名截止：2026-01-01</script><p>主办单位：大学外语协会</p><p>报名时间：2026年12月31日 9:00 至 2027年3月15日 18:00</p>'
+ const x=extract(html)
+ assert.equal(x.name,'全国大学生英语竞赛')
+ assert.equal(x.edition,'第七届')
+ assert.equal(x.organizer,'大学外语协会')
+ assert.deepEqual([x.start,x.end],['2026-12-31T09:00','2027-03-15T18:00'])
+ assert.equal(extract(html+'<p>报名截止：2027-03-19</p>').end,'')
+ assert.equal(extract('全国数学建模竞赛\n报名截止：2027-02-29').end,'')
+ assert.equal(extract('全国数学建模竞赛\n比赛日期：2027-01-02').start,'')
+ assert.throws(()=>extract('<title>访问受限</title><h1>全国数学建模竞赛</h1>'))
+ assert.throws(()=>extract('<title>官网首页</title>'))
+ assert.equal(extract('全国外语能力大赛（原名：全国大学生英语竞赛）').previous,'全国大学生英语竞赛')
+})
+test('单链接建立独立赛事，确认更名保留编号与旧名，歧义和故障不覆盖',async()=>{
+ const url='https://example.org/race',t=instant('2027-01-01')
+ const run=(text,prior,dt=0)=>snapshot(rows,true,u=>u===url?text:sample(u),prior,t+dt,[url])
+ const first=await run('<title>全国算法创新大赛</title><p>报名截止：2027-03-01</p>')
+ const original=first.events.at(-1)
+ assert.equal(original.name,'全国算法创新大赛')
+ assert.equal(original.end,'2027-03-01')
+ const next=await run('<title>全国智能编程挑战赛</title><p>“全国算法创新大赛”正式更名为“全国智能编程挑战赛”</p>',first,100)
+ const item=next.events.at(-1)
+ assert.equal(item.id,original.id)
+ assert.equal(item.name,'全国智能编程挑战赛')
+ assert(item.aliases.includes(original.name))
+ assert.equal(next.events.filter(x=>x.site===url).length,1)
+ validate(next.events,next.report)
+ const repeat=await run('<title>全国智能编程挑战赛</title>',next,200)
+ assert(repeat.events.at(-1).aliases.includes(original.name))
+ const bad=await run('<title>全国美术大赛</title>',repeat,300)
+ assert.equal(bad.report.sources.at(-1).ok,false)
+ assert.match(bad.report.sources.at(-1).reason,/更名/)
+ assert.equal(bad.events.at(-1).name,item.name)
+ const failed=await run('',bad,400)
+ assert.equal(failed.report.sources.at(-1).retainedAt,t+200)
+ const stale=await run('',failed,8*86400000)
+ assert(!stale.events.some(x=>x.id===item.id))
+ const duplicate=await run('<title>全国大学生广告艺术大赛</title>')
+ assert.equal(duplicate.report.sources.at(-1).ok,false)
+ assert.equal(duplicate.events.filter(x=>x.name==='全国大学生广告艺术大赛').length,1)
+})
+test('已有赛事绑定官网更名不破坏收藏、赛道和审核日期，复用公告页请求',async()=>{
+ const ad=rows.find(x=>x.id==='ad')
+ const calc=rows.find(x=>x.id==='calc')
+ let requests=0
+ const result=await snapshot(rows,true,u=>{
+  if(u===calc.site){requests++;return '<title>中国大学生计算机设计大赛</title>'+inputs[2]}
+  if(u===ad.site)return '<title>全国大学生广告创意大赛</title><p>全国大学生广告艺术大赛更名为全国大学生广告创意大赛</p>'
+  return sample(u)
+ },null,Date.now(),[ad.site,calc.site])
+ assert.equal(requests,1)
+ const updated=result.events.find(x=>x.id===ad.id)
+ assert.equal(updated.name,'全国大学生广告创意大赛')
+ assert(updated.aliases.includes(ad.name))
+ assert.deepEqual(updated.tracks,ad.tracks)
+ assert.equal(updated.end,ad.end)
+ assert.equal(result.report.sources.at(-1).ok,true)
+ assert.equal(result.events.filter(x=>x.site===ad.site).length,1)
+})
+
+test('全国目录各编号唯一，商挑分项与新旧名称指向同一官网',()=>{
+ assert.deepEqual(rows.filter(x=>x.number).map(x=>x.number).sort((a,b)=>a-b),Array.from({length:84},(_,i)=>i+1))
+ const travel=rows.find(x=>x.id==='contest-fb51ee208c5339cf')
+ assert.equal(travel.name,'全国大学生文化旅游与会展竞赛')
+ assert.equal(travel.site,'https://ccpit.moocollege.com/')
+ assert(travel.aliases.includes('全国高校商业精英挑战赛文旅与会展创新创业实践竞赛'))
+ assert.equal(rows.find(x=>x.number===47).tracks.find(t=>t.target===travel.id).name,travel.name)
+ const tax=rows.find(x=>x.number===72)
+ assert.equal(tax.name,'全国本科院校税收风险管控案例大赛')
+ assert.equal(tax.site,'https://ssfkds.moocollege.com/')
+ assert.equal(rows.find(x=>x.number===84).listScope,'仅职业院校赛道')
+ assert.equal(extract(travel.name+'（原“'+travel.aliases[0]+'”）').previous,travel.aliases[0])
+})
+test('官网迁移保留原编号，校内通知仅核对入口，不改写全国截止日',async()=>{
+ const ad=rows.find(x=>x.id==='ad'),tax=rows.find(x=>x.number===72)
+ const url='https://example.org/new/',noticeUrl='https://example.org/new/notice'
+ const spec=[{id:ad.id,url,noticeUrl},{id:tax.id,url:tax.source,evidence:true}]
+ const run=site=>snapshot(rows,true,u=>u===url?'<title>'+ad.name+'</title>':u===tax.source?tax.name+'<a href="'+site+'">赛事官网</a>报名截止：2027-05-01':sample(u),null,Date.now(),spec)
+ const first=await run(tax.site.replace('https:','http:'))
+ assert.equal(first.events.find(x=>x.id===ad.id).site,url)
+ assert.equal(first.events.find(x=>x.id===ad.id).source,noticeUrl)
+ assert.equal(first.events.find(x=>x.id===tax.id).end,'')
+ assert(first.report.sources.at(-1).ok)
+ assert.equal((await run('https://example.org/')).report.sources.at(-1).ok,false)
+})
+test('高校通知匹配新旧名、去重，未匹配只作线索，拒绝站外地址',async()=>{
+ const campus=sources.find(s=>s.id==='campus')
+ const item=(key,name)=>'<a href="'+key+'.htm">关于组织我校学生参加'+name+'的通知</a>'
+ const old=item('a'.repeat(32),'全国高校商业精英挑战赛文旅与会展创新创业实践竞赛')
+ const page=old+old+item('c'.repeat(32),'中国传统文化知识竞赛').replace('组织我校学生参加','举办')+item('b'.repeat(32),'全国软件创意小组大赛')+item('https://example.org/1','全国数学竞赛')
+ const result=await snapshot(rows,true,u=>u===campus.url?page:'')
+ assert.equal(result.events.length,rows.length)
+ assert.equal(result.report.sources.at(-1).leads.length,1)
+ assert.equal(result.events.find(x=>x.site==='https://ccpit.moocollege.com/').bulletins.length,1)
+ validate(result.events,result.report)
 })

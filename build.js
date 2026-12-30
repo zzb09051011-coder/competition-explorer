@@ -24,7 +24,7 @@ async function previousPublic(){
   return prior
  }catch{console.warn('::warning::上次公开快照不可用，仅使用基础目录和本次成功来源')}
 }
-const site=await snapshot(input,args.includes('--refresh'),undefined,await previousPublic())
+const site=await snapshot(input,args.includes('--refresh'),undefined,await previousPublic(),Date.now(),JSON.parse(read('official.json')))
 validate(site.events)
 for(const s of site.report.sources)console.log(s.name,s.ok?s.count+' 条':site.report.live?'失败':'离线未请求')
 const files=new Map(assets.map(f=>[f,read('web/'+f)]))

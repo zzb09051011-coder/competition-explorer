@@ -1,13 +1,17 @@
+import {createHash} from 'node:crypto'
+import {officialURL,byLink,namesOf,nameKey,extract} from './web/intake.js'
 import {instant,zone} from './web/model.js'
 import {setTimeout as sleep} from 'node:timers/promises'
 
+const campusURL='https://xkjszx.nwafu.edu.cn/sstz/'
 export const sources=[
  {id:'nowcoder',name:'牛客竞赛',kind:'报名及赛程',url:'https://ac.nowcoder.com/acm/contest/vip-index'},
  {id:'mcm',name:'全国大学生数学建模竞赛',kind:'官网动态',url:'https://www.mcm.edu.cn/'},
  {id:'calc',name:'中国大学生计算机设计大赛',kind:'官网动态',url:'https://jsjds.blcu.edu.cn/'},
  {id:'design',name:'中国好创意',kind:'专项赛截稿',url:'https://www.cdec.org.cn/'},
  {id:'cf',name:'Codeforces',kind:'比赛时段',url:'https://codeforces.com/api/contest.list?gym=false'},
- {id:'atcoder',name:'AtCoder',kind:'比赛时段',url:'https://atcoder.jp/contests/'}
+ {id:'atcoder',name:'AtCoder',kind:'比赛时段',url:'https://atcoder.jp/contests/'},
+ {id:'campus',name:'西北农林科技大学学科竞赛网',kind:'高校参赛通知',url:campusURL}
 ]
 
 // Treat HTML as untrusted input. Only accept short titles and site-specific paths.
@@ -124,6 +128,7 @@ function designItem(key,name,end){
 }
 function parse(body,source,now){
  switch(source.id){
+  case 'campus':return campusRows(body)
   case 'nowcoder':return contests(body)
   case 'cf':case 'atcoder':return calendarRows(body,source,now)
   case 'design':return designRows(body)
@@ -179,7 +184,7 @@ async function request(url){
  catch{throw new FeedError('页面编码异常')}
 }
 const mcmIndex='https://www.mcm.edu.cn/index_cn.html'
-async function collect(source,read,entry,now){
+async function collect(source,read,entry,now,cache){
  let url=source.url
  for(let attempt=1;attempt<=2;attempt++){
   try{
@@ -187,6 +192,7 @@ async function collect(source,read,entry,now){
    if(/<title[^>]*>[^<]*(?:登录|验证码|访问受限|安全验证|access denied|just a moment|captcha)|请求过于频繁|请完成安全验证|verify you are human|cf-chl-/i.test(html)){
     throw new FeedError('站点要求验证或限制访问')
    }
+   if(source.id==='mcm'||source.id==='calc')cache.set(source.url,html)
    const rows=unique(parse(html,source,now))
    if(!rows.length)throw new FeedError('未匹配到有效条目，可能为空或版式变化','alternate')
    entry.url=url
@@ -210,7 +216,13 @@ function retained(previous,source,now){
   const at=last?.ok?previous.report.at:last?.retainedAt
   if(!Number.isSafeInteger(at)||at>now||now-at>7*86400000)return
   let rows=[]
-  if(source.id==='mcm'||source.id==='calc'){
+  if(source.id==='campus'){
+   for(const t of [...(last.leads||[]),...previous.events.flatMap(x=>x.bulletins||[])]){
+    if(!t.url.startsWith(campusURL)||!/^([a-f0-9]{32})\.htm$/i.test(t.url.slice(campusURL.length)))continue
+    const label=title(t.title.replace(/^西北农林科技大学 · /,''))
+    if(label)rows.push(...campusRows('<a href="'+t.url.slice(campusURL.length)+'">'+label+'</a>'))
+   }
+  }else if(source.id==='mcm'||source.id==='calc'){
    for(const n of previous.events.find(x=>x.id===source.id)?.news||[]){
     const u=new URL(n.url)
     if(u.origin!==new URL(source.url).origin||u.username||u.password||u.search||u.hash)continue
@@ -241,6 +253,7 @@ function retained(previous,source,now){
  }catch{return}
 }
 function merge(events,entry,rows){
+ if(entry.id==='campus')return campusMerge(events,entry,rows)
  if(['mcm','calc'].includes(entry.id)){
   const target=events.find(x=>x.id===entry.id)
   if(!target)throw new FeedError('未找到对应赛事')
@@ -269,7 +282,8 @@ function merge(events,entry,rows){
   entry.added++
  }
 }
-export async function snapshot(input,live,read=request,previous=null,now=Date.now()){
+export async function snapshot(input,live,read=request,previous=null,now=Date.now(),links=[]){
+ const list=officialSources(input,links),cache=new Map()
  const events=structuredClone(input)
  const report={base:events.length,live,sources:[]}
  if(live)report.at=now
@@ -278,7 +292,7 @@ export async function snapshot(input,live,read=request,previous=null,now=Date.no
   report.sources.push(entry)
   if(!live)continue
   try{
-   const rows=await collect(source,read,entry,now)
+   const rows=await collect(source,read,entry,now,cache)
    merge(events,entry,rows)
    entry.ok=true
    entry.count=rows.length
@@ -295,6 +309,169 @@ export async function snapshot(input,live,read=request,previous=null,now=Date.no
   }
   if(read===request&&entry.firstFailure)console.log(source.name,'首次请求',entry.firstFailure,'再次请求',entry.ok?'成功':'失败')
  }
- if(live&&!report.sources.some(s=>s.ok))throw Error('全部公开来源失败，停止发布。')
+ // Stable provider identifiers preserve old names for recurring event records.
+ if(Array.isArray(previous?.events)){
+  for(const x of events){
+   if(!['cf','atcoder','nowcoder','design'].includes(x.feedId))continue
+   const old=previous.events.find(t=>t.id===x.id&&t.site===x.site&&t.feedId===x.feedId)
+   if(!old)continue
+   const aliases=[old.name,...(Array.isArray(old.aliases)?old.aliases:[])].filter(v=>typeof v==='string'&&title(v)&&nameKey(v)!==nameKey(x.name))
+   if(aliases.length)x.aliases=[...new Set([...(x.aliases||[]),...aliases])].slice(0,12)
+  }
+ }
+ await watch(events,report,list,read,cache,previous,now)
+ if(live)for(const x of events)for(const track of x.tracks||[]){
+  const target=track.target&&events.find(t=>t.id===track.target)
+  if(target?.watched&&target.aliases?.includes(track.name))track.name=target.name
+ }
+ if(live&&!report.sources.some(s=>s.ok&&s.kind!=='既有公告与入口核对'))throw Error('全部公开来源失败，停止发布。')
  return {events,report}
+}
+
+// Only reviewed repository inputs can schedule a fetch. Visitor submissions stay local.
+export function officialSources(input,links){
+ if(!Array.isArray(links)||links.length>12)throw Error('请检查官网清单（每轮最多 12 个）')
+ const ids=new Set(),hosts=new Set()
+ return links.map(value=>{
+  const spec=typeof value==='string'?{url:value}:value
+  const url=officialURL(spec.url),host=new URL(url).hostname
+  if(url!==spec.url||hosts.has(host)||Object.keys(spec).some(k=>!['url','id','aliases','organizer','evidence','noticeUrl'].includes(k)))throw Error('官网清单的格式或域名重复，请核对')
+  hosts.add(host)
+  const matches=byLink(input,url)
+  if(matches.length>1&&!spec.id)throw Error('共用官网需指定原赛事编号')
+  const key=spec.id||matches[0]?.id||'web-'+createHash('sha256').update(url).digest('hex').slice(0,20)
+  const base=input.find(x=>x.id===key)
+  if(!/^[a-z0-9_-]{2,70}$/.test(key)||ids.has(key)||matches.length&&!matches.includes(base))throw Error('官网编号或地址冲突')
+  if(spec.evidence&&(!base||url!==base.source))throw Error('核对通知需关联基础目录中的公告')
+  if(spec.noticeUrl&&officialURL(spec.noticeUrl)!==spec.noticeUrl)throw Error('请核对公告链接')
+  ids.add(key)
+  if(spec.aliases&&(!Array.isArray(spec.aliases)||spec.aliases.length>8||spec.aliases.some(v=>!safeAlias(v))))throw Error('请核对官网别名')
+  if(spec.organizer&&!title(spec.organizer))throw Error('请核对主办方')
+  return {id:'official-'+key,key,base,url,evidence:spec.evidence,noticeUrl:spec.noticeUrl,aliases:spec.aliases||[],organizer:spec.organizer}
+ })
+}
+const safeAlias=v=>typeof v==='string'&&/^[\p{L}\p{N} ·“”()（）《》-]{2,90}$/u.test(v)&&!/[0-9]{7}|密码|微信|电话|联系|token|cookie|secret/i.test(v)
+function priorOfficial(previous,s,now){
+ try{
+  const last=previous.report.sources.find(r=>r.id===s.id&&r.url===s.url)
+  const at=last.ok?previous.report.at:last.retainedAt
+  const row=previous.events.find(x=>x.id===s.key&&x.watched===s.url)
+  if(!row||!Number.isSafeInteger(at)||at>now||now-at>7*86400000||!safeAlias(row.name))return
+  const v=extract(row.name)
+  if(nameKey(v.name)!==nameKey(row.name))return
+  v.aliases=(row.aliases||[]).filter(safeAlias).slice(0,12)
+  if(/^(?:20\d\d年)?(?:第[一二三四五六七八九十百零〇\d]+届)?$/.test(row.edition))v.edition=row.edition
+  if(title(row.organizer||''))v.organizer=row.organizer
+  const valid=t=>typeof t==='string'&&/^20\d\d-\d\d-\d\d(?:T\d\d:\d\d)?$/.test(t)&&Number.isFinite(instant(t))&&zone(instant(t)).slice(0,t.length)===t
+  for(const k of ['start','end'])if(valid(row[k]))v[k]=row[k]
+  if(instant(v.start)>instant(v.end,true))return
+  return {v,at}
+ }catch{return}
+}
+function applyOfficial(events,s,entry,info,prior){
+ const known=events.find(x=>x.id===s.key)
+ if(known&&!s.base)throw new FeedError('编号与其他来源冲突')
+ const last=prior?.v||known
+ const keys=[last,known].filter(Boolean).flatMap(namesOf)
+ const same=nameKey(info.name)
+ if(!safeAlias(info.name)||(!entry.retainedAt&&![info.page,info.heading,info.named].some(t=>nameKey(t)===same)&&!info.previous))
+  throw new FeedError('官网标题不明确，请核对独立赛事页面')
+ if(!known&&!last&&info.previous&&![info.page,info.heading,info.named].some(t=>nameKey(t)===same))throw new FeedError('更名公告未确认独立赛事标题')
+ if(!known&&!info.province)throw new FeedError('参赛地区未确认，暂不自动新增')
+ if(last&&same!==nameKey(last.name)&&!entry.retainedAt){
+  const explicit=info.previous&&keys.includes(nameKey(info.previous))
+  const core=nameKey(last.name).replace(/全国|中国|大学生|高校|大赛|竞赛|比赛|挑战赛/g,'')
+  const consistent=nameKey(info.page)===same&&[info.heading,info.named].some(t=>nameKey(t)===same)
+  if(!explicit&&!(consistent&&core.length>=3&&same.includes(core))&&!s.aliases.map(nameKey).includes(same))
+   throw new FeedError('官网名称有变化，缺少更名依据，待核对')
+  entry.change='更名：'+last.name+' → '+info.name
+ }
+ if(events.some(x=>x.id!==s.key&&(namesOf(x).includes(same)||info.previous&&namesOf(x).includes(nameKey(info.previous))||(!known&&byLink([x],s.url).length))))
+  throw new FeedError('名称或网址已存在，需绑定原赛事编号')
+ const aliases=[...new Set([last?.name,known?.name,...s.aliases,...info.aliases,...(last?.aliases||[]),...(known?.aliases||[])].filter(t=>safeAlias(t)&&nameKey(t)!==same))].slice(0,16)
+ const row=known?{...known}:{id:s.key,site:s.url,source:s.url,province:info.province,kind:'学科竞赛',
+  organizer:s.organizer||(/(?:协会|委员会|学会|大学|研究院|中心|协作组)$/.test(info.organizer)&&title(info.organizer)?info.organizer:'待核实'),
+  edition:info.edition,tags:info.tags.length?info.tags:['综合'],profile:['请查看当届通知及学校报名要求。',null,null,'',''],tracks:[],live:true,feedId:s.id}
+ Object.assign(row,{name:info.name,aliases,watched:s.url})
+ if(s.noticeUrl)row.source=s.noticeUrl
+ if(known&&known.site!==s.url&&!s.evidence){
+  row.site=s.url
+  if(!s.noticeUrl)row.source=s.url
+  row.portal='赛事官网'
+  if(row.signup===known.site)row.signup=s.url
+  entry.change=(entry.change?entry.change+'，':'')+'官网已更新'
+ }
+ if(info.dateWarning)entry.conflicts=1
+ if(!known){row.start=info.start;row.end=info.end}
+ else if(info.end&&(info.end!==row.end||info.start&&info.start!==row.start)){
+  if(!row.end&&!row.start&&!row.finished&&!row.tracks.some(t=>t.start||t.end)&&!entry.retainedAt){
+   row.start=info.start;row.end=info.end
+  }else if(!entry.retainedAt)entry.conflicts=1
+ }
+ if(entry.retainedAt){
+  if(!known)row.retainedAt=entry.retainedAt
+  else row.nameRetainedAt=entry.retainedAt
+ }
+ else entry.change??=known?'已核对官网名称':'已从官网收录'
+ if(known)Object.assign(known,row)
+ else events.push(row)
+ entry.added=known?0:1
+ entry.name=row.name
+}
+async function watch(events,report,list,read,cache,previous,now){
+ for(const s of list){
+  const entry={id:s.id,url:s.url,name:s.base?.name||new URL(s.url).hostname,kind:s.evidence?'既有公告与入口核对':'官网识别',ok:false,count:0}
+  report.sources.push(entry)
+  if(!report.live)continue
+  const prior=priorOfficial(previous,s,now)
+  try{
+   const shared=sources.find(t=>t.url===s.url)
+   if(shared&&!cache.has(s.url))throw new FeedError('未取得官网首页，请查看对应采集记录')
+   const html=shared?cache.get(s.url):await read(s.url)
+   if(s.evidence){
+    const visible=html.replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi,' ')
+    const links=[...visible.matchAll(/https?:\/\/[a-z0-9.-]+(?:\/[a-z0-9./_-]*)?/ig)].map(m=>m[0])
+    if(!visible.includes(s.base.name)||!byLink(links.map(site=>({site})),s.base.site).length)
+     throw new FeedError('公告未确认名称或入口，请人工核对，保留原记录')
+    entry.ok=true;entry.count=1;entry.change='公告仍列出该名称及入口，未读取动态赛程'
+    continue
+   }
+   let info
+   try{info=extract(html)}catch{throw new FeedError('未识别到独立赛事标题，可能受限或需脚本渲染')}
+   applyOfficial(events,s,entry,info,prior)
+   entry.ok=true;entry.count=1
+  }catch(e){
+   delete entry.change
+   entry.reason=classify(e).message
+   if(prior){
+    entry.retainedAt=prior.at
+    try{applyOfficial(events,s,entry,prior.v);entry.retainedCount=1}
+    catch{delete entry.retainedAt}
+   }
+   if(read===request)console.warn('::warning::'+new URL(s.url).hostname+' '+entry.reason+(entry.retainedAt?'，保留上次结果':''))
+  }
+ }
+}
+
+// University notices are leads, not a national registration window.
+function campusRows(html){
+ const out=[]
+ for(const m of html.matchAll(/<a\s[^>]{0,550}?href=["']([a-f0-9]{32}\.htm)["'][^>]{0,500}>([^<]{6,145})<\/a>/ig)){
+  const label=title(m[2])
+  if(!/^关于组织(?:我校)?(?:学生|师生)?参加/.test(label)||!/(?:全国|国际|中国)/.test(label)||!/赛的通知$/.test(label)||/名单|结果|公示|省赛|赛区|选拔|\.{2}|…/.test(label))continue
+  out.push({title:label,url:campusURL+m[1]})
+ }
+ return out.slice(0,18)
+}
+function campusMerge(events,entry,items){
+ entry.leads=[]
+ for(const item of items){
+  const subject=item.title.replace(/^关于(?:组织(?:我校)?(?:学生|师生)?参加|举办)/,'').replace(/的通知$/,'')
+  const key=nameKey(subject.replace(/^(?:20\d\d年)?(?:第[一二三四五六七八九十百零〇\d]+届)?/,''))
+  const matches=events.filter(x=>namesOf(x).some(n=>n.length>=6&&n===key))
+  if(matches.length!==1){entry.leads.push(item);continue}
+  const row=matches[0]
+  row.bulletins=[...(row.bulletins||[]).filter(t=>t.url!==item.url),{url:item.url,title:'西北农林科技大学 · '+item.title}]
+  if(entry.retainedAt)row.bulletinAt=entry.retainedAt
+ }
 }

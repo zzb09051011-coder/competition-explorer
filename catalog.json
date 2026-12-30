@@ -5138,10 +5138,10 @@
   {
     "id": "contest-8eef57287664fa59",
     "name": "国际高校BIM毕业设计创新大赛",
-    "edition": "届次待核实",
-    "organizer": "主办方待核实",
-    "site": "https://gxbsxs.glodonedu.com/",
-    "source": "https://gxbsxs.glodonedu.com/",
+    "edition": "第十三届 · 广联达杯",
+    "organizer": "中国土木工程学会建筑市场与招标投标研究分会、国家数字建筑行业产教融合共同体、广联达科技股份有限公司",
+    "site": "https://gxbsxs.glodonedu.com/workcompety",
+    "source": "https://xkjszx.nwafu.edu.cn/sstz/f904d5ae368448ad931d6c93463d650f.htm",
     "province": "全国",
     "listed": true,
     "number": 46,
@@ -5149,14 +5149,14 @@
       "企业及其他"
     ],
     "kind": "学科竞赛",
-    "portal": "赛事官网",
+    "portal": "第十三届赛事官网",
     "academic": true,
     "youthEvent": false,
     "annual": false,
     "start": "",
     "end": "",
     "profile": [
-      "",
+      "官网和高校公告使用不同的简称。按参赛模块核对任务书、组队要求及各阶段的提交安排。",
       null,
       null,
       "",
@@ -5166,7 +5166,13 @@
       "土木建筑",
       "创新实践"
     ],
-    "tracks": []
+    "tracks": [],
+    "aliases": [
+      "全国高校BIM毕业设计创新大赛",
+      "国际高校BIM毕业设计大赛",
+      "广联达杯BIM毕业设计创新大赛",
+      "BIM毕业设计创新大赛"
+    ]
   },
   {
     "id": "contest-8f92798e7314b6da",
@@ -7152,29 +7158,33 @@
   },
   {
     "id": "contest-fb51ee208c5339cf",
-    "name": "全国高校商业精英挑战赛文旅与会展创新创业实践竞赛",
-    "edition": "文旅与会展 · 名称已更新",
-    "organizer": "中国贸促会商业行业委员会、中国国际商会商业行业商会、中国商业经济学会",
-    "site": "https://www.ccpitcsc.org/mcdt/4855",
-    "source": "https://www.ccpitcsc.org/eduxq/3854",
+    "name": "全国大学生文化旅游与会展竞赛",
+    "edition": "2026 年 · 第二十届",
+    "organizer": "中国国际贸易促进委员会商业行业委员会、中国国际商会商业行业商会、中国商业经济学会",
+    "site": "https://ccpit.moocollege.com/",
+    "source": "https://jwc.xiyi.edu.cn/info/1079/4825.htm",
     "province": "全国",
     "orgs": [
       "高校与学会"
     ],
     "kind": "学科竞赛",
-    "portal": "商挑管理办法",
+    "portal": "文旅与会展竞赛官网",
     "academic": true,
     "youthEvent": false,
-    "finished": false,
+    "finished": true,
     "aliases": [
+      "全国高校商业精英挑战赛文旅与会展创新创业实践竞赛",
       "全国大学生文旅与会展创新创业实践竞赛",
-      "全国高校商业精英挑战赛会展专业创新创业实践竞赛"
+      "全国高校商业精英挑战赛会展专业创新创业实践竞赛",
+      "文旅与会展竞赛",
+      "文旅会展赛",
+      "商挑文旅与会展"
     ],
     "annual": false,
     "start": "",
     "end": "",
     "profile": [
-      "自第十八届起启用全国大学生文旅与会展创新创业实践竞赛名称。",
+      "原商挑文旅与会展赛项，2026 年启用现名。学生组涵盖旅游、会展、酒店、创业及设计传播。",
       null,
       null,
       "",
@@ -7190,7 +7200,39 @@
       "商业计划",
       "文化创意"
     ],
-    "tracks": []
+    "tracks": [
+      {
+        "name": "文化旅游竞赛",
+        "tip": "可从目的地营销、旅游调研或新业态策划等方向准备。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "会展竞赛",
+        "tip": "关注项目策划、调研或会展实训。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "酒店竞赛",
+        "tip": "可准备酒店项目调研或策划方案。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "智慧文旅创新创业竞赛",
+        "tip": "按项目阶段核对创新组、创业组资格。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "设计与传播竞赛",
+        "tip": "可准备文创设计、展台视觉方案或短视频。",
+        "start": "",
+        "end": ""
+      }
+    ],
+    "guide": "登录竞赛官网查看对应赛项的规程和作品模板。高校通知可核对更名及组织方式，校内报名截止时间各校不同。下届时间待公布。"
   },
   {
     "id": "contest-fbe7e9dda615087b",
@@ -12897,7 +12939,7 @@
         "target": "contest-08b2990c820f3654"
       },
       {
-        "name": "文旅与会展创新创业实践竞赛",
+        "name": "全国大学生文化旅游与会展竞赛",
         "tags": [
           "会展策划",
           "文旅创意",
@@ -16622,5 +16664,224 @@
       "公共文化"
     ],
     "tracks": []
+  },
+  {
+    "id": "national30",
+    "name": "全国大学生光电设计竞赛",
+    "edition": "第十五届 · 2027 年决赛",
+    "organizer": "中国光学学会",
+    "site": "https://gd.moocollege.com/",
+    "source": "https://www.xupt.edu.cn/info/2104/87542.htm",
+    "province": "全国",
+    "number": 30,
+    "listed": true,
+    "kind": "学科竞赛",
+    "academic": true,
+    "aliases": [
+      "光电竞赛",
+      "光电设计大赛"
+    ],
+    "tags": [
+      "光电设计",
+      "物理与力学",
+      "电子设计",
+      "工程实践"
+    ],
+    "orgs": [
+      "高校与学会"
+    ],
+    "start": "",
+    "end": "",
+    "profile": [
+      "围绕光学设计及光电系统开展工程实践。第十五届全国总决赛由天津大学承办。",
+      null,
+      null,
+      "",
+      ""
+    ],
+    "guide": "先查看官网赛题及各赛道细则，按所在赛区和学校通知报名。所附西北区通知只供参考。",
+    "tracks": []
+  },
+  {
+    "id": "national45",
+    "name": "全国大学生物理实验竞赛",
+    "edition": "2026 年 · 第十二届创新赛",
+    "organizer": "全国高等学校实验物理教学研究会、全国大学生物理实验竞赛组委会等",
+    "site": "https://wlsycx.moocollege.com/",
+    "source": "https://jwc.njau.edu.cn/info/1144/6788.htm",
+    "province": "全国",
+    "number": 45,
+    "listed": true,
+    "kind": "学科竞赛",
+    "academic": true,
+    "aliases": [
+      "全国大学生物理实验竞赛（创新）",
+      "大物赛",
+      "物理实验竞赛创新赛"
+    ],
+    "tags": [
+      "物理与力学",
+      "基础科学",
+      "工程实践"
+    ],
+    "orgs": [
+      "高校与学会"
+    ],
+    "start": "",
+    "end": "",
+    "profile": [
+      "本条提供创新赛入口。参赛团队需说明实验原理、方法、结果及误差来源。",
+      null,
+      null,
+      "",
+      ""
+    ],
+    "guide": "核对创新赛的校内选拔要求及官网提交清单。不同组别和赛制的报名安排可能不同。",
+    "tracks": [],
+    "finished": true,
+    "portal": "物理实验竞赛创新赛官网"
+  },
+  {
+    "id": "national72",
+    "name": "全国本科院校税收风险管控案例大赛",
+    "edition": "2026 年 · 下届待公布",
+    "organizer": "全国本科院校税收风险管控案例大赛组委会",
+    "site": "https://ssfkds.moocollege.com/",
+    "source": "https://xkjszx.nwafu.edu.cn/sstz/352d2a848e144e6eb0cca84c23060190.htm",
+    "province": "全国",
+    "number": 72,
+    "listed": true,
+    "kind": "学科竞赛",
+    "academic": true,
+    "aliases": [
+      "税收风险管控案例大赛",
+      "税收风险管控大赛",
+      "税收风险案例大赛",
+      "税风大赛",
+      "税控大赛",
+      "税收风控案例大赛"
+    ],
+    "tags": [
+      "财税审计",
+      "会计金融",
+      "法律",
+      "案例分析"
+    ],
+    "orgs": [
+      "高校与学会"
+    ],
+    "start": "",
+    "end": "",
+    "profile": [
+      "围绕涉税案例识别风险、分析依据并提出管控建议，分区选拔后进入总决赛。",
+      null,
+      null,
+      "",
+      ""
+    ],
+    "guide": "2026 年参赛通知要求三人组队，准备原创案例分析和汇报答辩。先确认本校报名与分区要求，延期、提交及决赛安排以组委会通知为准。",
+    "tracks": [],
+    "finished": true,
+    "portal": "税收风险管控案例大赛官网"
+  },
+  {
+    "id": "national79",
+    "name": "世界职业院校技能大赛",
+    "edition": "2026 年 · 原全国职业院校技能大赛",
+    "organizer": "教育部等",
+    "site": "https://www.vcsc.org.cn/",
+    "source": "https://www.dztvc.edu.cn/yx-swgc/notice/2026-08-23/14749.html",
+    "province": "全国",
+    "number": 79,
+    "listed": true,
+    "kind": "学科竞赛",
+    "academic": true,
+    "aliases": [
+      "全国职业院校技能大赛",
+      "世校赛"
+    ],
+    "tags": [
+      "职业发展",
+      "工程实践",
+      "职业技能"
+    ],
+    "orgs": [
+      "教育部门"
+    ],
+    "start": "",
+    "end": "",
+    "profile": [
+      "由全国职业院校技能大赛发展而来，面向职业教育相关专业，区别于世界技能大赛。",
+      null,
+      null,
+      "",
+      ""
+    ],
+    "guide": "核对赛道对应专业、院校类型及推荐资格。普通本科生不能仅凭在校身份推定可报名。",
+    "tracks": [],
+    "finished": true
+  },
+  {
+    "id": "national84",
+    "name": "码蹄杯全国大学生程序设计大赛",
+    "edition": "2027 年 · 第九届",
+    "organizer": "全国高等学校计算机教育研究会（指导）",
+    "site": "https://www.matiji.net/exam/contest/topic2027",
+    "source": "https://dean.xjtu.edu.cn/info/1172/10715.htm",
+    "province": "全国",
+    "number": 84,
+    "listed": true,
+    "kind": "学科竞赛",
+    "academic": true,
+    "aliases": [
+      "码蹄杯全国职业院校程序设计大赛",
+      "码蹄杯",
+      "码蹄杯职业院校赛道"
+    ],
+    "tags": [
+      "程序设计",
+      "算法竞赛",
+      "人工智能"
+    ],
+    "orgs": [
+      "高校与学会"
+    ],
+    "start": "",
+    "end": "",
+    "profile": [
+      "报名按赛道进行。2024 年全国榜单第 84 项仅对应职业院校赛道，不能将其他赛道一并视为入榜。",
+      null,
+      null,
+      "",
+      ""
+    ],
+    "guide": "第九届通知已启动报名，各场次和组别分别核对。报名截止与比赛日期不同，不以初赛日期代替截止日。",
+    "tracks": [
+      {
+        "name": "职业院校赛道",
+        "tip": "全国目录第 84 项对应赛道，核对学籍与院校类别。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "本科院校赛道",
+        "tip": "与职业院校赛道分开评奖。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "青少年挑战赛道",
+        "tip": "核对年龄和分组。",
+        "start": "",
+        "end": ""
+      },
+      {
+        "name": "AI 辅助编程赛道",
+        "tip": "第九届增设，核对工具使用规则。",
+        "start": "",
+        "end": ""
+      }
+    ],
+    "listScope": "仅职业院校赛道"
   }
 ]

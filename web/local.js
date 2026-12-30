@@ -1,3 +1,4 @@
+import {byLink,nameKey,namesOf} from './intake.js'
 import {stages,conditions} from './advisor.js'
 import {cards,provinces,instant} from './model.js'
 
@@ -141,7 +142,7 @@ function localEntry(raw){
  }
  const site=url(raw.site)
  return {id:raw.id,personal:true,site,source:url(raw.source)||site,accessSource:url(raw.accessSource),
-  name:req(raw.name,'赛事名称'),organizer:req(raw.organizer,'主办方'),edition:str(raw.edition),kind,
+  name:req(raw.name,'赛事名称'),aliases:Array.isArray(raw.aliases)?raw.aliases.map(s=>str(s)).filter(Boolean).slice(0,12):[],organizer:req(raw.organizer,'主办方'),edition:str(raw.edition),kind,
   province:provinces.includes(raw.province)?raw.province:'全国',orgs:raw.orgs.map(v=>str(v,40)),
   profile,tracks,tags,guide:str(raw.guide,3000),fee:fee(raw.fee),nationalAccess:!!raw.nationalAccess,
   rank,rankLabel:str(raw.rankLabel),rankSource:url(raw.rankSource),conditions:rules,finished:!!raw.finished,
@@ -162,9 +163,16 @@ export function savePersonal(raw,events){
  const list=stored()
  if(raw.id&&!list.some(r=>r.id===raw.id))throw Error('自录赛事已移除')
  const data={...raw,id:raw.id||'personal-'+crypto.randomUUID()}
+ const old=list.find(x=>x.id===data.id)
+ data.aliases=[...new Set([old?.name,...(old?.aliases||[]),...(raw.aliases||[])].filter(s=>s&&nameKey(s)!==nameKey(data.name)))].slice(0,12)
  const item=localEntry(data)
- const norm=s=>s.normalize('NFKC').replace(/\s+/g,'').toLowerCase()
- if([...events,...list].some(x=>x.id!==item.id&&x.province===item.province&&norm(x.name)===norm(item.name)))throw Error('该地区已收录同名赛事')
+ const others=[...events,...list].filter(x=>x.id!==item.id)
+ if(others.some(x=>x.province===item.province&&namesOf(x).includes(nameKey(item.name))))throw Error('该地区已收录同名或曾用名赛事，请打开已有条目')
+ if(!old||old.site!==item.site){
+  const matches=byLink(others,item.site)
+  if(matches.length&&(!raw.source||byLink(matches,item.source).length))throw Error('此网址已收录，请更新已有条目。同一官网的不同比赛请提供独立公告链接')
+ }
+ delete data.noticeText
  persist('entries',[data,...list.filter(r=>r.id!==item.id)])
  return item.id
 }
