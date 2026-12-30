@@ -37,6 +37,7 @@ export function windowFor(x,t={}){
  return {name:t.name||'',start,end,finished:t.finished??x.finished}
 }
 export function windowsOf(x){
+ if(x.rounds?.some(t=>t.open))return x.rounds.filter(t=>t.open).map(t=>({name:t.year+' 年 '+t.label,start:t.start,end:t.end,source:t.site}))
  return x.tracks?.some(t=>t.start||t.end)?x.tracks.map(t=>windowFor(x,t)):[windowFor(x)]
 }
 export function current(x,now=Date.now()){
@@ -48,14 +49,8 @@ export function current(x,now=Date.now()){
  if(w.playing&&w.status==='未开始'){w.status='进行中';w.closed=true}
  if(w.playing)w.stages=stages
  if(!x.irregular&&(w.status==='未开始'||w.status==='待确认'&&!w.start)){
-  const today=zone(now).slice(0,7)
-  const h=[{month:w.start?.slice(0,7),source:x.source||x.site},{month:x.historyMonth,source:x.historySource||x.source||x.site},...(x.archive||[]).filter(a=>a.closed)].filter(a=>a.month&&a.source&&a.month<=today).sort((a,b)=>b.month.localeCompare(a.month))[0]
-  if(h){
-   w.estimate={month:h.month,source:h.source}
-   const m=h.month.slice(5,7)
-   w.target=Math.max(+today.slice(0,4)+(m<today.slice(5)?1:0),+h.month.slice(0,4)+1)+'-'+m
-   if(w.status==='待确认')w.status='未开始'
-  }
+  Object.assign(w,seasonEvidence(x,w,now))
+  if(w.estimate&&w.status==='待确认')w.status='未开始'
  }
  return w
 }
@@ -77,16 +72,30 @@ export function charges(x){
 export const metrics=['竞争范围','选拔轮次','作品要求','现场评审']
 export const factors=metrics
 export const presets={hard:{name:'获奖难度',weights:[30,30,25,15]}}
+export const bands=['较低','适中','较高','很高','资料不足']
 export function score(x,weights=presets.hard.weights){
- const s=[x.name,x.profile?.[0],x.guide,...x.tracks.map(t=>t.name)].join(' ')
- const stages=[/初赛|初评|资格赛|初审/,/复赛|复评|半决赛|省赛|省级选拔/,/决赛|终评|终审/].filter(r=>r.test(s)).length
- const values=[x.province==='全国'?90:60,stages?Math.min(100,stages*30+10):50,
- /样机|原型|实物|芯片|机器人|硬件|实验|系统开发|科研/.test(s)?95:/设计|建模|程序|论文|报告|方案|项目|作品|创业/.test(s)?75:50,
- /答辩|路演|现场评审|现场演示/.test(s)?95:/现场|限时|实操/.test(s)?75:50]
- const sum=weights.reduce((a,b)=>a+b,0)
- const rule=sum?weights.reduce((v,w,i)=>v+w*values[i],0)/sum:0
- const a=x.awards,actual=a?.total>0&&a.winners>=0&&a.winners<=a.total
- return {points:Math.round(10*(actual?0.7*100*(1-a.winners/a.total)+0.3*rule:rule))/10,values,sum,actual}
+ const a=x.awards
+ const actual=!!(a&&Number.isSafeInteger(a.total)&&a.total>0&&Number.isSafeInteger(a.winners)&&a.winners>=0&&a.winners<=a.total&&/^https?:\/\//.test(a.source)&&a.note?.trim())
+ const rules=[x.profile?.[0],x.guide,...(x.tracks||[]).flatMap(t=>[t.name,t.tip]),...(x.stages||[]).filter(t=>t.source).map(t=>t.name)]
+ const s=rules.filter(Boolean).join('。').split(/[。；，\n]/).filter(t=>!/待确认|未公布|以.*为准|如有|可能|往年|建议|模拟|是否|待核实/.test(t)).join(' ')
+ const rounds=[/初赛|初评|资格赛|初审|校赛|月赛/,/复赛|复评|半决赛|省赛|省级选拔|区域选拔/,/(?<!半)决赛|终评|终审/].filter(r=>r.test(s)).length
+ const scope=x.province==='全国'?65:provinces.includes(x.province)?40:null
+ const selection=/不设复赛|一次评审|一轮评审|直接评审/.test(s)?30:rounds?[0,45,75,95][rounds]:null
+ const work=/样机|原型|实物|芯片|机器人|硬件|实验|系统开发|科研/.test(s)?90:/建模|程序|论文|项目方案|创业计划|算法/.test(s)?75:/设计|报告|方案|作品|视频|提案|创作|提交照片|实地拍摄/.test(s)?55:/知识答题|在线答题|选择题/.test(s)?30:null
+ const review=/无需答辩|不设答辩|仅线上评审|仅书面评审/.test(s)?30:/答辩|路演|现场评审|现场演示/.test(s)?90:/现场实操|限时|实操/.test(s)?70:null
+ const values=[scope,selection,work,review]
+ const known=values.filter(v=>v!=null).length
+ const used=values.map((v,i)=>v!=null&&Number.isFinite(weights[i])&&weights[i]>0?weights[i]:0)
+ const sum=used.reduce((a,b)=>a+b,0)
+ const points=known<2||!sum||!used.slice(1).some(Boolean)?null:Math.round(used.reduce((v,w,i)=>v+w*(values[i]??0),0)/sum*10)/10
+ const band=points==null?bands[4]:bands[points<50?0:points<70?1:points<85?2:3]
+ return {points,band,values,known,sum,actual}
+}
+export function difficultyMatches(x,f,weights){
+ if((!f.difficulty||f.difficulty==='全部')&&(!f.evidence||f.evidence==='全部'))return true
+ const d=score(x,weights)
+ return (!f.difficulty||f.difficulty==='全部'||d.band===f.difficulty)&&
+  (!f.evidence||f.evidence==='全部'||(f.evidence==='有获奖统计'?d.actual:f.evidence==='至少三项依据'&&d.known>=3))
 }
 export function ranked(events,mode,weights,unit='person'){
  if(mode==='fee')return events.flatMap(x=>{
@@ -103,7 +112,7 @@ export function ranked(events,mode,weights,unit='person'){
  }).sort((a,b)=>a.points-b.points)
  const timed=mode==='start'||mode==='end'
  return events.flatMap(x=>{
-  if(!timed)return [{x,...score(x,weights)}]
+  if(!timed){const d=score(x,weights);return d.points==null?[]:[{x,...d}]}
   const rows=[]
   for(const w of windowsOf(x)){
    const when=status(w)==='未开始'||!w[mode]||instant(w[mode],mode==='end')<Date.now()?'':w[mode]
@@ -133,7 +142,7 @@ export function cards(x){
 export function forecast(w){
  if(w.estimate){
   const month=w.target.slice(0,4)+' 年 '+Number(w.target.slice(5))+' 月'
-  return '据往年预计 · '+month
+  return '据往年预计 · '+month+(w.estimate.part||'')
  }
  if(w.closed)return '本届报名已截止'
  return w.status==='未开始'?'下届时间未公布':''
@@ -158,4 +167,42 @@ export function category(x,state){
  const kind=kindOf(x)
  const matches=!state.kind||state.kind==='全部'||state.kind===kind||state.kind==='学科竞赛'&&(x.academic||x.kind==='学科竞赛')||state.kind==='团学赛事'&&(x.youthEvent||x.kind==='团学赛事')
  return !!(matches&&(!state.org||state.org==='全部'||(state.org==='思政类'?civic:state.org==='地方政府'?kind==='地方政府':x.orgs?.includes(state.org))))
+}
+
+// Only consecutive, sourced registration seasons of the same event can support a forecast.
+export function seasonEvidence(x,w,now){
+ const today=zone(now).slice(0,10)
+ const rows=[]
+ const add=(start,source)=>{
+  if(!/^https?:\/\//.test(source)||!/^20\d\d-(0[1-9]|1[0-2])(?:-\d\d(?:T\d\d:\d\d)?)?$/.test(start))return
+  if(start.length>7&&(!Number.isFinite(instant(start))||zone(instant(start)).slice(0,start.length)!==start))return
+  if(start.slice(0,10)>=today)return
+  rows.push({start,source})
+ }
+ if(x.dateType==='征集'||x.irregular||x.personal||x.ican||x.design||x.stopped||x.cancelled||x.postponed||/停办|暂停|延期|取消/.test(x.edition||''))return {}
+ if(w.name||x.tracks?.some(t=>t.start||t.end))return {}
+ if(w.finished||w.end&&instant(w.end,true)<now)add(w.start,x.source||x.site)
+ for(const t of [...(x.cycles||[]),...(x.history||[])]){
+  if(!t.end||instant(t.end,true)>=now||instant(t.start)>instant(t.end,true)||t.cancelled||t.postponed||/延期|停办|取消/.test(t.name||''))continue
+  add(t.start,t.source||t.site)
+ }
+ if(x.historyMonth)add(x.historyMonth,x.historySource)
+ for(const t of x.archive||[])if(t.closed&&!t.cancelled&&!t.postponed&&!t.region&&!t.track&&(!t.kind||t.kind==='报名'))add(t.start||t.month,t.source)
+ if(!rows.length)return {}
+ const years=new Map()
+ for(const t of rows.sort((a,b)=>b.start.localeCompare(a.start))){
+  const year=t.start.slice(0,4),prior=years.get(year)
+  if(prior&&!prior.start.startsWith(t.start.slice(0,10)))prior.conflict=true
+  if(!prior)years.set(year,t)
+ }
+ const a=[...years.values()].slice(0,3),latest=a[0],month=latest.start.slice(0,7)
+ const past={month,source:latest.source}
+ if(a.length===1)return {past,reason:'仅有一届记录'}
+ if(a.some((t,i)=>t.conflict||+t.start.slice(0,4)!==+month.slice(0,4)-i||t.start.slice(5,7)!==month.slice(5)))return {past,reason:'历届时间不稳定'}
+ const target=(+month.slice(0,4)+1)+month.slice(4)
+ if(target<today.slice(0,7))return {past,reason:'往年同期已过，等待公告'}
+ const periods=a.map(t=>t.start.length>=10?Math.floor((+t.start.slice(8,10)-1)/10):-1).map(i=>Math.min(2,i))
+ const part=a.length>=3&&periods[0]>=0&&periods.every(i=>i===periods[0])?['上旬','中旬','下旬'][periods[0]]:''
+ if(part&&target===today.slice(0,7)&&+today.slice(8)>(periods[0]+1)*10&&periods[0]<2)return {past,reason:'往年同期已过，等待公告'}
+ return {past,target,estimate:{...past,part,years:a.length}}
 }

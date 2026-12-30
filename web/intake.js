@@ -24,7 +24,7 @@ export function linkKey(raw){
 }
 export function byLink(events,url){
  const key=linkKey(url)
- return key?events.filter(x=>[x.site,x.source].some(s=>linkKey(s)===key)):[]
+ return key?events.filter(x=>[x.site,x.source,...(x.rounds||[]).map(t=>t.site)].some(s=>linkKey(s)===key)):[]
 }
 export const nameKey=s=>normalizeNotice(s).replace(/[\s·“”「」《》()\-—]/g,'').toLowerCase()
 export function namesOf(item){

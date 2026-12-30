@@ -11,6 +11,7 @@
 !/official.json
 !/web/intake.js
 !/build.js
+!/curate.js
 !/audit.js
 !/refresh.js
 !/preview.js

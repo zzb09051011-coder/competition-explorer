@@ -35,7 +35,7 @@ export function planEvents(events,u,now=Date.now(),weights){
  for(const x of events){
   if(u.subject&&u.subject!=='不限'&&!disciplines(x).includes(u.subject))continue
   const options=[]
-  for(const m of matchOptions(x,u,now,true)){
+  for(const m of matchOptions(x,u,now,true,weights)){
    const {v,st,unknown,reasons}=m
    const facts=trackFacts(x,v,u.region,now,u,weights)
    const {p,w,due,until,share,awards}=facts

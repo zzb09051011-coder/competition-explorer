@@ -33,7 +33,7 @@ export function resourcesFor(x,region='全部地区'){
   if(!res.has(key))res.set(key,{url,title,kind,meta:[meta,tag].filter(Boolean).join(' · ')})
  }
  for(const r of x.resultEvidence||[])if(r.type==='published'&&(!r.region||region==='全部地区'||r.region===region)&&(!x.root||r.tracks?.includes(x.tracks[0]?.name)))add(r.source,[r.region,r.level,r.group,r.label||'获奖公告'].filter(Boolean).join(' · '),'获奖公示',r.date)
- for(const r of [...(x.resources||[]),...(x.bulletins||[]),...(x.news||[])]){
+ for(const r of [...(x.savedNews||[]),...(x.resources||[]),...(x.bulletins||[]),...(x.news||[])]){
   const title=normalizeNotice(r.title).replaceAll('&#32;',' ').replaceAll('&ldquo;','“').replaceAll('&rdquo;','”')
   if(region!=='全部地区'&&provinces.some(p=>p!==region&&[p+'赛区',p+'省赛区',p+'市赛区'].some(v=>title.includes(v)))&&!title.includes(region))continue
   const related=[x.name.split(' · ')[0],x.syncTitle,...(x.aliases||[])].filter(Boolean)
@@ -41,6 +41,7 @@ export function resourcesFor(x,region='全部地区'){
   if(/.{3,}(大赛|竞赛|挑战赛)/.test(title)&&!related.some(n=>key(n).length>=5&&key(title).includes(key(n)))&&!/^(附件\d*[:：. ]*)?(大赛|竞赛)/.test(title))continue
   add(r.url,title,resourceType(title,r.url),r.time)
  }
+ for(const c of x.cycles||[])add(c.source,c.start.slice(0,4)+' 年报名公告','赛事通知',c.start)
  for(const a of x.archive||[])if(a.month)add(a.source,'本赛往届报名公告','赛事通知',a.month)
  if(x.historySource)add(x.historySource,'往届报名依据','赛事通知',x.historyMonth)
  if(x.source!==x.site||x.portal==='官方公告')add(x.source,'主办方赛事公告','赛事通知',x.published)

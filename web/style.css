@@ -370,3 +370,11 @@ article[data-theme]:hover{box-shadow:0 9px 22px #50658722}
 .importBox summary{cursor:pointer;color:#2656b7;font-size:13px}.importBox textarea{width:100%;margin-top:8px}
 #recognition:not(:empty){padding:10px 12px;background:white;color:#214a8d;margin-top:10px;border-radius:12px;font-size:14px;line-height:1.7;overflow-wrap:anywhere}
 #recognition button{display:flex;white-space:normal;margin:6px 0}
+.roundPanel,.qualityBox{margin:16px 0;padding:16px 18px;background:linear-gradient(125deg,#f5faff,#edf3ff);border:1px solid #d4e3fc;border-radius:18px}
+.roundPanel h3,.qualityBox h3{margin:0 0 6px}.roundPanel p,.qualityBox p{font-size:13px;line-height:1.65;color:#546888}
+.roundRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 0;font-size:14px;border-top:1px solid #dae5f7}
+.roundRow b{color:#183864}.roundRow small{display:block;margin-top:4px;color:#516683;overflow-wrap:anywhere}
+.roundRow a{flex-shrink:0;font-weight:600}.liveRound b,.liveRound small{color:#00775f}
+.yearBox,.qualityBox details{border-top:1px solid #dfe9fc;padding:9px 0}.qualityBox summary,.yearBox summary{cursor:pointer;font-weight:600;color:#234b8a}
+.reviewLinks{display:flex;flex-wrap:wrap;gap:8px;max-height:250px;overflow:auto}.reviewLinks button{white-space:normal;text-align:left}
+.linkAlert{padding:8px 14px;background:#fff6df;border:1px solid #ffe6ac;border-radius:14px;color:#8b4803}.linkAlert p{font-size:13px;margin:4px 0}

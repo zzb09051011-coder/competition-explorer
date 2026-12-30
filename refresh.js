@@ -150,7 +150,7 @@ function unique(rows){
 class FeedError extends Error {
  constructor(reason,action='stop'){super(reason);this.action=action}
 }
-function classify(error){
+export function classify(error){
  if(error instanceof FeedError)return error
  const code=error?.cause?.code
  if(error?.name==='TimeoutError'||['ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT'].includes(code))return new FeedError('连接或读取超时','retry')
@@ -159,7 +159,7 @@ function classify(error){
  if(['ECONNRESET','ECONNREFUSED','EHOSTUNREACH','ENETUNREACH','UND_ERR_SOCKET'].includes(code))return new FeedError('网络连接失败','retry')
  return new FeedError('读取异常')
 }
-async function request(url){
+export async function request(url){
  const response=await fetch(url,{redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(18000)})
  const code=response.status
  if(!response.ok||!response.headers.get('content-type')?.toLowerCase().includes(url.startsWith('https://codeforces.com/')?'application/json':'text/html')){
@@ -335,7 +335,7 @@ export function officialSources(input,links){
  return links.map(value=>{
   const spec=typeof value==='string'?{url:value}:value
   const url=officialURL(spec.url),host=new URL(url).hostname
-  if(url!==spec.url||hosts.has(host)||Object.keys(spec).some(k=>!['url','id','aliases','organizer','evidence','noticeUrl'].includes(k)))throw Error('官网清单的格式或域名重复，请核对')
+  if(url!==spec.url||hosts.has(host)||Object.keys(spec).some(k=>!['url','id','aliases','organizer','evidence','noticeUrl','approvedNames'].includes(k)))throw Error('官网清单的格式或域名重复，请核对')
   hosts.add(host)
   const matches=byLink(input,url)
   if(matches.length>1&&!spec.id)throw Error('共用官网需指定原赛事编号')
@@ -345,6 +345,7 @@ export function officialSources(input,links){
   if(spec.evidence&&(!base||url!==base.source))throw Error('核对通知需关联基础目录中的公告')
   if(spec.noticeUrl&&officialURL(spec.noticeUrl)!==spec.noticeUrl)throw Error('请核对公告链接')
   ids.add(key)
+  if(spec.approvedNames&&(!Array.isArray(spec.approvedNames)||spec.approvedNames.some(v=>!safeAlias(v))))throw Error('请核对批准收录的名称')
   if(spec.aliases&&(!Array.isArray(spec.aliases)||spec.aliases.length>8||spec.aliases.some(v=>!safeAlias(v))))throw Error('请核对官网别名')
   if(spec.organizer&&!title(spec.organizer))throw Error('请核对主办方')
   return {id:'official-'+key,key,base,url,evidence:spec.evidence,noticeUrl:spec.noticeUrl,aliases:spec.aliases||[],organizer:spec.organizer}

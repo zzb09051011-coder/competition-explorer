@@ -8,7 +8,7 @@ export function awardLabel(f){
  return [date,f.awardLevel!=='不限'?f.awardLevel+(f.awardLevel==='国家级'?'':'及以上'):'',f.awardBasis!=='全部'?f.awardBasis:''].filter(Boolean).join(' · ')
 }
 export function awardRows(x,region,now=Date.now()){
- const today=zone(now).slice(0,10),month=today.slice(0,7),year=+today.slice(0,4)
+ const today=zone(now).slice(0,10),month=today.slice(0,7)
  const evidence=x.resultEvidence||[]
  const groups=new Map()
  for(const t of evidence){
@@ -37,15 +37,10 @@ export function awardRows(x,region,now=Date.now()){
   const previous=ranked.find(v=>v.type==='published'&&v.date<=today)
   if(!previous||x.irregular)continue
   const y=+previous.date.slice(0,4),m=previous.date.slice(5,7)
-  if(year-y>3)continue
-  let target=Math.max(year,y+1,+floor.slice(0,4)||0)
-  if(target+'-'+m<month)target++
-  if(target+'-'+m<floor){
-   // A published cycle can run across the new year, e.g. a January notice.
-   if(+m<=3&&+floor.slice(5,7)>=9)target++
-   else continue
-  }
-  if(target>year+2)continue
+  const last=ranked.filter(v=>v.type==='published'&&v.date<=today&&v.date.startsWith((y-1)+'-'))
+  if(!last.length||last.some(v=>v.date.slice(5,7)!==m)||ranked.some(v=>v.type==='published'&&v.date.startsWith(y+'-')&&v.date.slice(5,7)!==m))continue
+  const target=y+1
+  if(target+'-'+m<month||target+'-'+m<floor)continue
   rows.push({...previous,when:target+'-'+m,basis:'往年预计'})
  }
  // A dated official announcement supersedes a generic projection of the same level.

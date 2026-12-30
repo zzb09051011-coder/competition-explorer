@@ -115,7 +115,7 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
  const tmp=fs.mkdtempSync(path.resolve('.test-'))
  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}))
  fs.mkdirSync(path.join(tmp,'web'))
- for(const name of ['package.json','catalog.json','official.json','audit.js','build.js','refresh.js','preview.js',...assets.map(f=>'web/'+f)]){
+ for(const name of ['package.json','catalog.json','official.json','curate.js','audit.js','build.js','refresh.js','preview.js',...assets.map(f=>'web/'+f)]){
   fs.copyFileSync(name,path.join(tmp,name))
  }
  fs.mkdirSync(path.join(tmp,'data'))
@@ -134,7 +134,7 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
   assert.equal(res.status,200)
   const body=await res.text()
   assert(!body.includes('PRIVATE_SENTINEL'))
-  if(name==='events.json')assert.deepEqual(JSON.parse(body).events,rows)
+  if(name==='events.json')assert.deepEqual(JSON.parse(body).events.map(x=>x.id),rows.filter(x=>x.id!=='cmb').map(x=>x.id))
  }
  for(const name of ['/','/api/state',base+'api/state',base+'data/events.json',base+'.env',base+'catalog.json',base+'extra.txt']){
   assert.equal((await fetch(origin+name)).status,404)
@@ -275,4 +275,99 @@ test('高校通知匹配新旧名、去重，未匹配只作线索，拒绝站�
  assert.equal(result.report.sources.at(-1).leads.length,1)
  assert.equal(result.events.find(x=>x.site==='https://ccpit.moocollege.com/').bulletins.length,1)
  validate(result.events,result.report)
+})
+
+import {decision,curate,inspectLink,rotateLinks,track,archiveRows,joinSeries,publicRounds,collectSeries} from './curate.js'
+import {score,difficultyMatches,ranked} from './web/model.js'
+import {practical} from './web/advisor.js'
+import {awardRows} from './web/awards.js'
+
+test('按系列归档，新增月赛更新原卡，评审不开放报名，过期数据不续期',async()=>{
+ const html='<li><a href="/competition/details?id=901">2027 · 【3月月赛】快手·AI未来创造者挑战赛</a> 报名时间：2027-03-01 至 2027-03-31</li>'
+ const now=instant('2027-03-15T12:00')
+ const snap=at=>({events:structuredClone(rows),report:{live:true,at,base:rows.length,sources:[]}})
+ const find=s=>s.events.find(x=>x.id==='ican-326aa502f23e5c48e9')
+ const site=snap(now)
+ await collectSeries(site,null,async()=>html+html)
+ curate(site,rows,[])
+ const x=find(site)
+ assert.equal(x.name,'快手·AI未来创造者挑战赛')
+ assert.equal(x.rounds.length,6)
+ assert.equal(site.report.sources[0].count,1)
+ assert.equal(current(x,now).status,'报名中')
+ assert.equal(current(x,now).source,'https://www.g-ican.com/competition/details?id=901')
+ assert.equal(byLink(site.events,x.rounds[3].site)[0].id,x.id)
+ assert.equal(current(x,instant('2026-11-15')).status,'即将报名')
+ assert.equal(site.events.find(t=>t.name==='爱奇艺AI短视频创作挑战赛').rounds.length,7)
+ for(const bad of [html.replace('03-31','02-31'),html.replace('挑战赛','挑战赛保获奖'),html.replace('/competition','https://example.org/competition'),html.replace('报名时间','评审时间'),html.replace('3月月赛','4月月赛')])assert.equal(publicRounds(bad).length,0)
+ assert.throws(()=>publicRounds(html+html.replace('03-31','03-25')),/冲突/)
+ for(const days of [2,8]){
+  const later=snap(now+days*86400000)
+  joinSeries(later,site)
+  assert.equal(find(later).rounds.length,days===2?6:5)
+ }
+})
+test('公开收录保留全国目录，将普通训练与未核实场次分开',()=>{
+ const site={events:structuredClone(rows),report:{sources:[],base:rows.length}}
+ joinSeries(site)
+ curate(site,rows,[])
+ assert.equal(site.events.filter(t=>t.number).length,84)
+ assert.equal(site.report.quality.archived.some(x=>x.id==='cmb'),true)
+ const x={name:'高校赛道',source:'https://example.org/',site:'https://example.org/',fee:{person:100}}
+ assert.equal(decision(x,x),'保留')
+ for(const feedId of ['nowcoder','cf','atcoder'])assert.equal(decision({...x,feedId}),'待核对')
+ assert.equal(decision({...x,name:'模拟赛'}),'训练或校内')
+ assert.equal(decision({...x,name:'付费领证'}),'拒收')
+})
+test('仅同站永久跳转且标题吻合时修复，失败不误报',async()=>{
+ const url='https://example.org/contest',name='全国大学生数学建模竞赛'
+ const get=async u=>u===url?{code:301,location:'/new'}:{code:200,title:name}
+ assert.equal((await inspectLink(url,[name],get)).state,'已修复')
+ assert.equal((await inspectLink(url,['其他比赛'],get)).state,'待核对')
+ for(const location of ['/login','https://example.net/a','/a?token=bad'])assert.equal((await inspectLink(url,[name],async()=>({code:308,location}))).state,'待核对')
+ for(const [code,state] of [[404,'失效'],[403,'访问受限'],[429,'访问受限'],[302,'待核对']])assert.equal((await inspectLink(url,[name],async()=>({code}))).state,state)
+ const x={id:'t',site:url,source:url,name}
+ const make=()=>({events:[{...x}],report:{sources:[],at:Date.now()}})
+ const a=make(),b=make()
+ await rotateLinks(a,[x],null,get)
+ await rotateLinks(b,[x],a,async()=>{throw Error()})
+ assert.equal(b.events[0].site,'https://example.org/new')
+})
+test('按年追踪，历史档案校验来源，单年不推算，跨年不滚动补日期',()=>{
+ const source='https://example.org/a',at=instant('2027-01-01')
+ const x={id:'e',tracks:[],name:'新赛事',start:'2026-04-03',end:'2026-05-22',source}
+ const t={events:[x],report:{at}}
+ assert.equal(current(x,at).target,undefined)
+ track(t,{report:{at:at-60000},events:[{...x,name:'旧赛事',start:'2025-04-02',end:'2025-05-22'}]})
+ assert.equal(x.changes[0].kind,'更名')
+ assert.equal(current(x,at).target,'2027-04')
+ x.cycles.push({start:'2024-04-03',end:'2024-05-22',source})
+ assert.equal(current(x,at).estimate.part,'上旬')
+ assert.equal(current(x,instant('2028-01-01')).target,undefined)
+ x.cycles[1].start='2024-03-21'
+ assert.equal(current(x,at).target,undefined)
+ const html='<a href="/html_cn/node/'+'a'.repeat(32)+'.html">2025年高教社杯全国大学生数学建模竞赛赛题</a>'
+ assert.equal(archiveRows(html+html,'赛题').length,1)
+ assert.equal(archiveRows(html.replace('/html','https://example.org/html'),'赛题').length,0)
+ const item={type:'published',date:'2026-05-11',level:'国家级',source}
+ x.resultEvidence=[item]
+ assert.equal(awardRows(x,'全部地区',at).length,0)
+ x.resultEvidence.push({...item,date:'2025-05-10'})
+ assert.equal(awardRows(x,'全部地区',at)[0].when,'2027-05')
+})
+test('缺项不按低难度计，规则加权、筛选和统计分开',()=>{
+ const a={province:'全国',tracks:[],profile:[],name:'测试'}
+ assert.equal(score(a).points,null)
+ assert.equal(practical([a],'easy').length,0)
+ assert.ok(difficultyMatches(a,{difficulty:'资料不足'}))
+ const b={...a,guide:'初赛、复赛、决赛。提交实物，现场答辩。'}
+ assert.ok(difficultyMatches(b,{difficulty:'较高',evidence:'至少三项依据'}))
+ assert.equal(score(b,[0,0,1,0]).band,'很高')
+ assert.equal(score(b,[1,0,0,0]).points,null)
+ assert.equal(ranked([a,b],'hard').length,1)
+ const c={...b,awards:{winners:4,total:10,source:'https://example.org/',note:'上届'}}
+ assert.ok(difficultyMatches(c,{evidence:'有获奖统计'}))
+ assert.equal(score(b).points,score(c).points)
+ c.awards.winners=12
+ assert.ok(!score(c).actual)
 })

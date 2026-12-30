@@ -123,7 +123,7 @@ export function feeFor(t,n){
  if(!n&&fee.person&&t.max!==1)return null
  return (fee.person||0)*(n||1)+(fee.team||0)
 }
-export function matchOptions(x,user,now=Date.now(),includeFuture=false){
+export function matchOptions(x,user,now=Date.now(),includeFuture=false,weights){
  if(!eligible(x,user))return []
  const n=+user.people||0
  const results=[]
@@ -151,7 +151,11 @@ export function matchOptions(x,user,now=Date.now(),includeFuture=false){
   if(st!=='未开始'&&user.days&&v.end&&instant(v.end,true)-now<p.low*86400000)unknown.push('距报名截止不足 '+p.low+' 天，请核对交稿时间')
   if(user.goal==='积累作品集')weigh(12,p.materials.length,'可产出作品','提交物待核对')
   if(user.goal==='冲击国奖')weigh(12,x.province==='全国'&&x.number,'全国榜单赛事','未匹配全国榜单')
-  if(user.goal==='锻炼能力')weigh(12,score(x).points<=65,'规则估算难度适中','可能有挑战')
+  if(user.goal==='锻炼能力'){
+   const d=score(x,weights)
+   if(d.points==null)unknown.push('难度资料不足')
+   else weigh(12,d.points<70,'规则估算难度适中','可能有挑战')
+  }
   if(x.accessNote)unknown.push(x.accessNote)
   results.push({x,v,st,p,reasons,unknown,specific:hits.some(k=>skills[k].test(v.name)),points:Math.round(100*points/total)})
  }
@@ -190,7 +194,7 @@ export function radar(events,tab,now=Date.now()){
  })
 }
 export const otherRanks={free:'免费赛事',solo:'个人参赛',online:'全程线上',newest:'最新发布',easy:'新手友好',prize:'奖金榜'}
-export function practical(events,key,now=Date.now()){
+export function practical(events,key,now=Date.now(),weights){
  const rows=[]
  for(const x of events){
   if(key==='newest'){
@@ -198,7 +202,9 @@ export function practical(events,key,now=Date.now()){
   }else if(key==='prize'){
    if(x.prize?.source&&x.prize.amount>0)rows.push({x,points:x.prize.amount,label:'¥ '+x.prize.amount.toLocaleString('zh-CN'),sub:x.prize.note})
   }else if(key==='easy'){
-   const p=prep(x),d=score(x)
+   const d=score(x,weights)
+   if(d.points==null)continue
+   const p=prep(x)
    const points=Math.round(100-d.points*.55-Math.min(30,p.low*2)+(fits(x,{form:'个人'})?5:0)+(fits(x,{cost:'免费'})?5:0))
    rows.push({x,points,label:points+' 分',sub:'平台估算 · 备赛 '+p.low+'–'+p.high+' 天'})
   }else{
