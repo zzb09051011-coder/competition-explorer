@@ -4,9 +4,8 @@ import {instant,zone} from './web/model.js'
 import {nameKey,officialURL} from './web/intake.js'
 import {setTimeout as sleep} from 'node:timers/promises'
 
-const platforms=new Set(['nowcoder','cf','atcoder'])
 const risk=/保获奖|保奖(?:班|套餐)|付费保过|交费即获奖|缴费即获奖|付费领证|花钱买证|买证书|证书代办|获奖包过|投票排名|集赞赢|拉票赛/
-const practice=/练习赛|月赛|训练营|集训营|校内赛|(?<!高)校赛(?!道)|娱乐赛|周赛|模拟赛|打卡赛|基础训练|Practice|Training|Educational Codeforces|AtCoder Beginner Contest/i
+const practice=/练习赛|月赛|训练营|集训营|校内赛|(?<!高)校赛(?!道)|娱乐赛|周赛|模拟赛|打卡赛|基础训练|Practice|Training/i
 // A listing or a paid entry is insufficient evidence either way. Only reviewed inputs can expand the public catalogue.
 const special=new Map([['design-2574','中国传统文化创意设计'],['design-2523','筑梦丝路AI专项赛'],['design-2521','天空盒游戏叙事专项赛']])
 export function decision(x,base,approved=[]){
@@ -14,7 +13,6 @@ export function decision(x,base,approved=[]){
  if(base?.number&&base.site===x.site&&base.name===x.name)return '保留'
  if(practice.test(x.name))return '训练或校内'
  if(base)return '保留'
- if(platforms.has(x.feedId))return '待核对'
  if(!x.organizer||/待核实|待确认/.test(x.organizer))return '待核对'
  if(x.feedId==='design'&&special.has(x.id)&&x.site==='https://www.cdec.org.cn/articleDetail/'+x.id.slice(7)&&
     nameKey(x.name)===nameKey('中国好创意 · '+special.get(x.id)))return '保留'

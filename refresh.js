@@ -5,12 +5,9 @@ import {setTimeout as sleep} from 'node:timers/promises'
 
 const campusURL='https://xkjszx.nwafu.edu.cn/sstz/'
 export const sources=[
- {id:'nowcoder',name:'牛客竞赛',kind:'报名及赛程',url:'https://ac.nowcoder.com/acm/contest/vip-index'},
  {id:'mcm',name:'全国大学生数学建模竞赛',kind:'官网动态',url:'https://www.mcm.edu.cn/'},
  {id:'calc',name:'中国大学生计算机设计大赛',kind:'官网动态',url:'https://jsjds.blcu.edu.cn/'},
  {id:'design',name:'中国好创意',kind:'专项赛截稿',url:'https://www.cdec.org.cn/'},
- {id:'cf',name:'Codeforces',kind:'比赛时段',url:'https://codeforces.com/api/contest.list?gym=false'},
- {id:'atcoder',name:'AtCoder',kind:'比赛时段',url:'https://atcoder.jp/contests/'},
  {id:'campus',name:'西北农林科技大学学科竞赛网',kind:'高校参赛通知',url:campusURL}
 ]
 
@@ -41,70 +38,6 @@ function announcements(html,source){
  }
  return [...list.values()]
 }
-function windowOf(text,label){
- const times=text.match(new RegExp(label+'[：:]\\s*(20\\d\\d-\\d\\d-\\d\\d \\d\\d:\\d\\d)\\s*至\\s*(20\\d\\d-\\d\\d-\\d\\d \\d\\d:\\d\\d)'))
- if(!times)return
- const [start,end]=times.slice(1).map(s=>s.replace(' ','T'))
- if([start,end].every(s=>Number.isFinite(instant(s))&&zone(instant(s))===s)&&start<end)return {start,end}
-}
-function contests(html){
- const list=[]
- for(const block of html.split(/<div\s+class=["']platform-item-cont["']\s*>/i).slice(1,61)){
-  const card=block.split('</ul>',1)[0]
-  const m=card.match(/<a\s+href=["'](\/acm\/contest\/([1-9]\d{0,8}))["'][^>]*>([^<]+)<\/a>/i)
-  if(!m||! /主办方[：:]\s*nowcoder\.com\s*<\/li>/i.test(card))continue
-  const name=title(m[3])
-  const signup=windowOf(card,'报名时间'),race=windowOf(card,'比赛时间')
-  if(!name||!signup||!race||signup.start>race.start||signup.end>race.end||/中学生|高中|小学|校内|私有/.test(name))continue
-  const id='nc-'+m[2],site='https://ac.nowcoder.com'+m[1]
-  list.push({id,name,site,source:site,organizer:'牛客',live:true,irregular:true,
-   ...signup,edition:'比赛 '+race.start.replace('T',' ')+'（北京）',province:'全国',
-   tags:['程序设计','算法竞赛'],kind:'社会赛事',orgs:['企业'],tracks:[],
-   stages:[{name:'比赛',...race,source:site}],
-   profile:['牛客编程竞赛，请在比赛页面核实参赛资格及规则。',null,null,'','']})
- }
- return [...list.values()]
-}
-
-function scheduleOnly(source,key,name,from,to){
- const site=source.id==='cf'?'https://codeforces.com/contest/'+key:'https://atcoder.jp/contests/'+key
- const start=zone(from),end=zone(to)
- return {id:source.id+'-'+key,name,site,source:site,organizer:source.name,irregular:true,
-  edition:'开赛 '+start.replace('T',' ')+'（北京）',province:'国际线上',accessNote:'参赛资格请核对官网',
-  tags:['程序设计','算法竞赛'],kind:'社会赛事',orgs:['企业'],tracks:[],start:'',end:'',
-  stages:[{name:'比赛',start,end,source:site}],
-  profile:['仅采集比赛时段，报名开关及参赛范围以当场规则为准。',null,null,'','']}
-}
-function calendarRows(body,source,now){
- const result=[]
- const add=(key,name,from,duration)=>{
-  if(!name||!Number.isSafeInteger(duration)||duration<60||duration>86400*31||
-     !Number.isSafeInteger(from)||from<now||from>now+366*86400000)return
-  result.push(scheduleOnly(source,key,name,from,from+duration*1000))
- }
- if(source.id==='cf'){
-  let data
-  try{data=JSON.parse(body)}catch{throw new FeedError('响应不是有效 JSON')}
-  if(data.status!=='OK'||!Array.isArray(data.result))throw new FeedError('公开 API 未返回赛事列表')
-  for(const row of data.result){
-   if(row?.phase!=='BEFORE'||!Number.isSafeInteger(row.id)||row.id<1||row.id>99999999||
-     !Number.isSafeInteger(row.startTimeSeconds)||typeof row.name!=='string'||/private|unrated mirror|invitation only/i.test(row.name))continue
-   add(row.id,title(row.name),row.startTimeSeconds*1000,row.durationSeconds)
-  }
- }else{
-  const table=body.split(/id=["']contest-table-upcoming["']/i)[1]?.split('</table>')[0]||''
-  for(const row of table.split('</tr>')){
-   const time=row.match(/<time\b[^>]*>(20\d\d-\d\d-\d\d) (\d\d:\d\d):00\+0900<\/time>/)
-   const link=row.match(/href="\/contests\/((?:abc|arc|agc|ahc)\d{3,5})">([^<]{1,160})<\/a>/)
-   const span=row.match(/<td\b[^>]*>\s*(\d{2,3}):([0-5]\d)\s*<\/td>/)
-   if(!time||!link||!span)continue
-   const date=time[1]+'T'+time[2],from=Date.parse(date+':00+09:00')
-   if(!Number.isFinite(from)||zone(from+3600000)!==date)continue
-   add(link[1],title(link[2]),from,3600*Number(span[1])+60*Number(span[2]))
-  }
- }
- return result.sort((a,b)=>a.stages[0].start.localeCompare(b.stages[0].start)).slice(0,50)
-}
 function designRows(body){
  const rows=[]
  const html=body.replace(/<!--[\s\S]*?-->/g,'')
@@ -126,11 +59,9 @@ function designItem(key,name,end){
   tags:['视觉传达','数字媒体'],kind:'学科竞赛',academic:true,design:true,tracks:[],
   profile:['仅采集官方赛道列表的截稿日期，请核实学生组资格和作品要求。',null,null,'','']}
 }
-function parse(body,source,now){
+function parse(body,source){
  switch(source.id){
   case 'campus':return campusRows(body)
-  case 'nowcoder':return contests(body)
-  case 'cf':case 'atcoder':return calendarRows(body,source,now)
   case 'design':return designRows(body)
   case 'calc':case 'mcm':return announcements(body,source)
   default:throw new FeedError('来源未配置')
@@ -162,12 +93,12 @@ export function classify(error){
 export async function request(url){
  const response=await fetch(url,{redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(18000)})
  const code=response.status
- if(!response.ok||!response.headers.get('content-type')?.toLowerCase().includes(url.startsWith('https://codeforces.com/')?'application/json':'text/html')){
+ if(!response.ok||!response.headers.get('content-type')?.toLowerCase().includes('text/html')){
   await response.body?.cancel().catch(()=>{})
   if([401,403,407,429,451].includes(code))throw new FeedError('HTTP '+code+(code===429?' 限流':' 访问受限'))
   if(code>=300&&code<400){
    const location=response.headers.get('location')
-   if(url===sources[1].url&&location&&new URL(location,url).href===mcmIndex)throw new FeedError('官网首页跳转','alternate')
+   if(url===sources.find(s=>s.id==='mcm').url&&location&&new URL(location,url).href===mcmIndex)throw new FeedError('官网首页跳转','alternate')
    throw new FeedError('HTTP '+code+' 未跟随跳转')
   }
   if(!response.ok)throw new FeedError('HTTP '+code,[408,500,502,503,504].includes(code)?'retry':[404,410].includes(code)?'alternate':'stop')
@@ -184,7 +115,7 @@ export async function request(url){
  catch{throw new FeedError('页面编码异常')}
 }
 const mcmIndex='https://www.mcm.edu.cn/index_cn.html'
-async function collect(source,read,entry,now,cache){
+async function collect(source,read,entry,cache){
  let url=source.url
  for(let attempt=1;attempt<=2;attempt++){
   try{
@@ -193,7 +124,7 @@ async function collect(source,read,entry,now,cache){
     throw new FeedError('站点要求验证或限制访问')
    }
    if(source.id==='mcm'||source.id==='calc')cache.set(source.url,html)
-   const rows=unique(parse(html,source,now))
+   const rows=unique(parse(html,source))
    if(!rows.length)throw new FeedError('未匹配到有效条目，可能为空或版式变化','alternate')
    entry.url=url
    return rows
@@ -231,8 +162,7 @@ function retained(previous,source,now){
     const body=source.id==='calc'?'<h3>'+label+'</h3>':label
     rows.push(...announcements('<a href="'+u.pathname+'">'+body+'</a>',source))
    }
-  }else for(const v of previous.events.filter(x=>x.feedId===source.id||source.id==='nowcoder'&&/^nc-\d+$/.test(x.id)).slice(0,60)){
-   const race=v.stages?.[0]
+  }else for(const v of previous.events.filter(x=>x.feedId===source.id).slice(0,60)){
    const key=String(v.id).split('-')[1]
    const name=title(v.name)
    if(!name||!key)continue
@@ -240,13 +170,6 @@ function retained(previous,source,now){
    if(source.id==='design'){
     const id=v.site.match(/^https:\/\/www\.cdec\.org\.cn\/articleDetail\/([1-9]\d{1,7})$/)?.[1]
     if(id&&valid(v.end))rows.push(designItem(id,name.replace(/^中国好创意 · /,''),v.end))
-   }else if(valid(race?.start)&&valid(race?.end)&&race.end>race.start){
-    if(source.id==='nowcoder'&&/^[1-9]\d{0,8}$/.test(key)&&valid(v.start)&&valid(v.end)){
-     const fmt=t=>t.replace('T',' ')
-     rows.push(...contests('<div class="platform-item-cont"><a href="/acm/contest/'+key+'">'+name+'</a>报名时间：'+fmt(v.start)+' 至 '+fmt(v.end)+' 比赛时间：'+fmt(race.start)+' 至 '+fmt(race.end)+' 主办方：nowcoder.com</li></ul>'))
-    }else if((source.id==='cf'&&/^[1-9]\d{0,7}$/.test(key)||source.id==='atcoder'&&/^(?:abc|arc|agc|ahc)\d{3,5}$/.test(key))&&instant(race.end)>now){
-     rows.push(scheduleOnly(source,key,name,instant(race.start),instant(race.end)))
-    }
    }
   }
   if(rows.length)return {at,rows:unique(rows)}
@@ -292,7 +215,7 @@ export async function snapshot(input,live,read=request,previous=null,now=Date.no
   report.sources.push(entry)
   if(!live)continue
   try{
-   const rows=await collect(source,read,entry,now,cache)
+   const rows=await collect(source,read,entry,cache)
    merge(events,entry,rows)
    entry.ok=true
    entry.count=rows.length
@@ -312,7 +235,7 @@ export async function snapshot(input,live,read=request,previous=null,now=Date.no
  // Stable provider identifiers preserve old names for recurring event records.
  if(Array.isArray(previous?.events)){
   for(const x of events){
-   if(!['cf','atcoder','nowcoder','design'].includes(x.feedId))continue
+   if(x.feedId!=='design')continue
    const old=previous.events.find(t=>t.id===x.id&&t.site===x.site&&t.feedId===x.feedId)
    if(!old)continue
    const aliases=[old.name,...(Array.isArray(old.aliases)?old.aliases:[])].filter(v=>typeof v==='string'&&title(v)&&nameKey(v)!==nameKey(x.name))

@@ -30,7 +30,6 @@ const site=await snapshot(input,args.includes('--refresh'),undefined,previous,Da
 await collectSeries(site,previous,request)
 curate(site,input,approved)
 if(site.report.live){
- assert(site.report.sources.some(s=>s.ok&&!['nowcoder','cf','atcoder'].includes(s.id)&&s.kind!=='既有公告与入口核对'),'目录更新来源均未成功，停止发布')
  await collectArchives(site,request)
  track(site,previous)
  await rotateLinks(site,input,previous)

@@ -129,7 +129,7 @@ function ratingPanel(x){
  const d=score(x,myWeights())
  return `<details class="yearBox rating"><summary>获奖难度 · ${d.band}${d.points==null?'':' '+d.points+' 分'}　${d.known}/4 项依据</summary>
  <p>${factors.map((n,i)=>n+' '+(d.values[i]??'未知')).join(' · ')}</p>
- <p>按公开规则估算，缺项不计分。可在排行榜调整权重。不同赛道要求可能不同。</p>
+ <p>按公开规则估算，缺项不计分。多赛道取有依据赛道的中位数，覆盖不足一半或刚好一半时不采用该项。可在排行榜调整权重。</p>
  ${d.actual?'<p>'+esc(x.awards.note)+' · '+x.awards.winners+' / '+x.awards.total+'（'+(100*x.awards.winners/x.awards.total).toFixed(2)+'%） '+link(x.awards.source,'统计依据')+'</p>':'<p>缺少可核对的获奖比例。</p>'}</details>`
 }
 function roundPanel(x){
@@ -195,7 +195,7 @@ function filterPanel(){
  if(!['home','ranks'].includes(page)){panel.innerHTML='';return}
  const inline=page==='home'&&!!groups[f.group]
  const sub=inline?`<div class="row subjectRow"><strong>细分方向</strong><div role="group" aria-label="${esc(f.group)}细分方向">${chips('tag',directionOptions(f))}</div></div>`:''
- const secondary=[...Object.keys(conditions),'difficulty','evidence','scope','size',...(inline?[]:['tag']),...(page==='ranks'?['group','status','label']:[]),...(['全部','共青团','教育部门','思政类','地方政府'].includes(f.org)?[]:['org'])].filter(k=>f[k]!==defaultFilters()[k])
+ const secondary=[...Object.keys(conditions),'evidence','scope','size',...(inline?[]:['tag']),...(page==='ranks'?['group','status','label']:[]),...(['全部','共青团','教育部门','思政类','地方政府'].includes(f.org)?[]:['org'])].filter(k=>f[k]!==defaultFilters()[k])
  if(hasAwardFilter(f))secondary.push('award')
  const active=f.kind!=='全部'?f.kind:f.org
  const row=(name,content,end='')=>`<div class="row"><strong>${name}</strong><div>${content}</div>${end}</div>`
@@ -205,7 +205,8 @@ function filterPanel(){
  panel.innerHTML=`<div class="filterBox ${page==='ranks'?'ranking':''}">
  <div class="row sourceRow">${page==='ranks'?locationBtn():'<strong>赛事类型</strong>'}<div>${types}</div>${extra}</div>
  ${page==='ranks'?'':row('学科分类',chips('group',['全部',...Object.keys(groups)]))+sub+row('收录范围 '+act('help','查看收录说明','CircleHelp','only'),chip('label','','全部')+chip('label','本地收录')+chip('label','公开采集')+chip('label','含官网动态')+chip('label','全国榜单','全国榜单（白名单）')+chip('label','地方重点'),reset)+row('报名状态',chips('status',['全部','报名中','即将截止','即将报名','进行中','报名已截止','未开始','有时间预估','已公布截止','时间未公布']))}
- ${secondary.length?row('更多条件',secondary.map(k=>act('unfilter',k==='difficulty'?'难度 · '+f[k]:k==='award'?'出奖 · '+awardLabel(f):conditions[k]?conditions[k][0]+' · '+f[k]:f[k],'X','chip selected',k)).join(''),page==='ranks'?reset:''):''}</div>`
+ ${row('获奖难度',chips('difficulty',['全部',...difficultyBands]),page==='ranks'?reset:'')}
+ ${secondary.length?row('更多条件',secondary.map(k=>act('unfilter',k==='award'?'出奖 · '+awardLabel(f):conditions[k]?conditions[k][0]+' · '+f[k]:f[k],'X','chip selected',k)).join('')):''}</div>`
  for(const item of panel.querySelectorAll('.row>div')){
   const selected=item.querySelector('.selected')
   if(selected&&item.scrollWidth>item.clientWidth)item.scrollLeft=selected.getBoundingClientRect().left-item.getBoundingClientRect().left-(item.clientWidth-selected.offsetWidth)/2
@@ -684,6 +685,7 @@ document.addEventListener('click',async e=>{
  if(nav)return navigate(nav)
  if(tag){if(modal.open)modal.close();navigate('home');if(groups[tag])f.group=tag;else{f.group=groupOf(tag)||'全部';f.tag=tag}render();return}
  if(filter){screenPage=0;
+  if(filter==='difficulty'&&f.difficulty===val){f.difficulty='全部';render();return}
   if(filter==='scope'&&f.scope===val){f.scope='全部';render();return}
   f[filter]=filter==='label'&&f.label===val?'':val
   if(filter==='group'&&groupOf(f.tag)!==val){f.tag='全部';expanded=false}
@@ -811,6 +813,7 @@ function rankPage(el){
  if(otherRanks[mode])return extraRank(el,pool)
  const rows=ranked(pool,mode,weights,unit).filter(v=>!timed||v.when)
  if(ascending!==(timed||fee))rows.reverse()
+ const unscored=mode==='hard'&&f.difficulty==='资料不足'
  let pos=1,last=null
  const line=(row,i)=>{
   const {x,when,points,track}=row
@@ -826,15 +829,15 @@ function rankPage(el){
   ${badgeStatus(target?{...target,status:status(target)}:current(x))}<strong>${esc(timed?date(when):fee?feeText(row.fee):points.toFixed(1)+' 分')}</strong>${ico('ChevronRight')}</button>`
  }
  el.innerHTML=`<div class="rankPanel">${rankTabs()}
- <div class="ranktools"><h2>${rows.length} ${timed?'个报名节点':fee?'条费用记录':'项赛事'}</h2><div class="tools">${timed?'':fee?['person','team'].map(k=>act('unit',k==='person'?'个人':'团队','','btn '+(unit===k?'primary':'secondary'),k)).join(''):act('formula','设置公式','Settings2','btn secondary')}${act('reverse',timed?ascending?'从早到晚':'从晚到早':ascending?'从低到高':'从高到低','ArrowDownUp','btn secondary')}</div></div>
- <p>${timed?(mode==='start'?'仅列尚未开放的赛道，按开始报名时间排序。':'按未来截止时间排序，标明还剩多久。报名状态请看相应赛道。'):fee?'按选中单位比较，双项收费同时列明。仅排人民币费用，未知不当免费，往届价格仅供参考。':'规则估算不代表真实获奖率。'+(pool.length-rows.length)+' 项依据不足，未排名。可在更多筛选中选择难度和依据，或在赛事广场查看未评分项。'}</p></div>
- <div class="rankList">${rows.map(line).join('')||'<p>当前条件下还没有可排名的记录</p>'}</div>`
+ <div class="ranktools"><h2>${unscored?pool.length:rows.length} ${timed?'个报名节点':fee?'条费用记录':'项赛事'}</h2><div class="tools">${timed?'':fee?['person','team'].map(k=>act('unit',k==='person'?'个人':'团队','','btn '+(unit===k?'primary':'secondary'),k)).join(''):act('formula','设置公式','Settings2','btn secondary')}${act('reverse',timed?ascending?'从早到晚':'从晚到早':ascending?'从低到高':'从高到低','ArrowDownUp','btn secondary')}</div></div>
+ <p>${timed?(mode==='start'?'仅列尚未开放的赛道，按开始报名时间排序。':'按未来截止时间排序，标明还剩多久。报名状态请看相应赛道。'):fee?'按选中单位比较，双项收费同时列明。仅排人民币费用，未知不当免费，往届价格仅供参考。':'规则估算不代表真实获奖率。'+(pool.length-rows.length)+' 项依据不足，未排名。可直接按难度筛选，在更多筛选中指定评分依据。'}</p></div>
+ <div class="rankList">${(unscored?pool.map(x=>`<button class="rankline" data-act="detail" data-id="${esc(x.id)}"><b class="place">—</b>${emblem(x)}<div class="heading">${esc(x.name)}</div>${badgeStatus(current(x))}<strong>未评分</strong>${ico('ChevronRight')}</button>`):rows.map(line)).join('')||'<p>当前条件下还没有匹配的记录</p>'}</div>`
 }
 function formula(){
  const weights=weightsOf()
  show('help',topbar('设置'+presets[mode].name+'公式')+`<div class="body"><p>总分 = 各指标分值 × 对应权重的总和 ÷ 权重总和。调为 0 可忽略某项。</p>
  ${factors.map((name,i)=>`<div class="weight">${name}<input aria-label="${name}" type="range" min="0" max="100" value="${weights[i]}"><b>${weights[i]}</b></div>`).join('')}
- <p>全国 65，地区 40。明确单轮 30，识别到初、复、终评中的一至三类分别计 45、75、95。答题、作品、论文、实物等按要求计 30、55、75、90。仅书面评审等 30，限时实操等 70，答辩等 90。</p><p>缺失项不参与加权。至少需要两项已知依据，且有一项非地域条件参与计算。历史统计单独列出，不与规则分混算。</p>
+ <p>全国 65，地区 40。明确单轮 30，识别到初、复、终评中的一至三类分别计 60、75、95。答题、作品、论文、实物等按要求计 30、55、75、90。仅书面评审等 30，限时实操等 70，答辩等 90。</p><p>多赛道分别判断，每项指标需过半赛道有依据，取中位数。缺失项不参与加权。至少需要两项已知依据，且有一项非地域条件参与计算。历史统计单独列出，不与规则分混算。</p>
  <h3>当前筛选范围 · 前三名预览</h3><div id="preview"></div></div>
  <div class="modalBottom">${act('restore','恢复默认','RotateCcw','text')}<span id="error"></span>${act('saveWeights','保存公式','Check','btn primary')}</div>`)
  preview()
@@ -869,7 +872,7 @@ function drawer(){
  const scroll=dialogType==='drawer'?modal.scrollTop:0
  show('drawer',topbar('分层筛选')+`<div class="body">
  ${block('difficulty','获奖难度 · 规则估算',['全部',...difficultyBands])}
- <p>较低 &lt; 50，适中 50 至不足 70，较高 70 至不足 85，很高 ≥ 85。缺少依据的比赛单列。</p>
+ <p>较低 &lt; 55，适中 55 至不足 70，较高 70 至不足 85，很高 ≥ 85。缺少依据的比赛单列。</p>
  ${block('evidence','评分依据',['全部','至少三项依据','有获奖统计'])}
  ${resultControls(d)}
  ${block('kind','赛事类别',['全部','学科竞赛','团学赛事','地方政府','社会赛事'])}

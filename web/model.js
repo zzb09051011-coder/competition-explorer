@@ -71,24 +71,42 @@ export function charges(x){
 }
 export const metrics=['竞争范围','选拔轮次','作品要求','现场评审']
 export const factors=metrics
-export const presets={hard:{name:'获奖难度',weights:[30,30,25,15]}}
+export const presets={hard:{name:'获奖难度',weights:[15,30,30,25]}}
 export const bands=['较低','适中','较高','很高','资料不足']
+function ruleValues(parts){
+ const s=parts.filter(Boolean).join('。').split(/[。；，\n]/).filter(t=>!/待确认|未公布|以.*为准|如有|可能|往年|建议|模拟|是否|待核实|请核实|核对.*通知/.test(t)).join(' ')
+ const stages=s.replace(/不设复赛|无需复赛|免复赛|免初赛|免初评/g,'')
+ const rounds=[/初赛|初评|资格赛|初审|校赛|月赛/,/复赛|复评|半决赛|省赛(?!区)|省级选拔|区域选拔/,/(?<!半)决赛|终评|终审/].filter(r=>r.test(stages)).length
+ const selection=rounds>=2?(rounds===3?95:75):/一次评审|一轮评审|直接评审/.test(s)?30:rounds?60:null
+ const task=s.replace(/(?:无需|不要求|不涉及|免交|无须)(?:提交|制作|提供)?(?:样机|实物|原型|硬件|论文|报告|作品)/g,'')
+ const work=/样机|原型|实物|芯片|机器人|硬件|实验|系统开发|科研/.test(task)?90:/建模|程序设计|编程|编写程序|论文|项目方案|创业计划|算法/.test(task)?75:/设计|报告|方案|作品(?!要求)|视频|提案|创作|提交照片|实地拍摄/.test(task)?55:/知识答题|在线答题|选择题/.test(task)?30:null
+ const live=s.replace(/(?:无需|不设|无须|免|不用|不需要|不要求)(?:现场)?(?:答辩|路演|现场评审|演示|实操)/g,'')
+ const review=/答辩|路演|现场评审|现场演示/.test(live)?90:/限时|实操/.test(live)?70:/仅线上评审|仅书面评审/.test(s)?30:null
+ return [selection,work,review]
+}
+function ruleFactors(x){
+ const stages=(x.stages||[]).filter(t=>t.source)
+ const common=[x.profile?.[0],x.guide,...stages.filter(t=>!t.track).map(t=>t.name)]
+ const tracks=x.tracks||[]
+ if(!tracks.length)return ruleValues(common)
+ const parts=tracks.map(t=>ruleValues([...common,t.name,t.tip,...stages.filter(s=>s.track===t.name).map(s=>s.name),...(t.stages||[]).filter(s=>s.source).map(s=>s.name)]))
+ // An isolated requirement cannot stand in for unrelated tracks.
+ return [0,1,2].map(i=>{
+  const known=parts.map(t=>t[i]).filter(v=>v!=null).sort((a,b)=>a-b)
+  if(known.length<=parts.length/2)return null
+  return (known[Math.floor((known.length-1)/2)]+known[Math.floor(known.length/2)])/2
+ })
+}
 export function score(x,weights=presets.hard.weights){
  const a=x.awards
  const actual=!!(a&&Number.isSafeInteger(a.total)&&a.total>0&&Number.isSafeInteger(a.winners)&&a.winners>=0&&a.winners<=a.total&&/^https?:\/\//.test(a.source)&&a.note?.trim())
- const rules=[x.profile?.[0],x.guide,...(x.tracks||[]).flatMap(t=>[t.name,t.tip]),...(x.stages||[]).filter(t=>t.source).map(t=>t.name)]
- const s=rules.filter(Boolean).join('。').split(/[。；，\n]/).filter(t=>!/待确认|未公布|以.*为准|如有|可能|往年|建议|模拟|是否|待核实/.test(t)).join(' ')
- const rounds=[/初赛|初评|资格赛|初审|校赛|月赛/,/复赛|复评|半决赛|省赛|省级选拔|区域选拔/,/(?<!半)决赛|终评|终审/].filter(r=>r.test(s)).length
  const scope=x.province==='全国'?65:provinces.includes(x.province)?40:null
- const selection=/不设复赛|一次评审|一轮评审|直接评审/.test(s)?30:rounds?[0,45,75,95][rounds]:null
- const work=/样机|原型|实物|芯片|机器人|硬件|实验|系统开发|科研/.test(s)?90:/建模|程序|论文|项目方案|创业计划|算法/.test(s)?75:/设计|报告|方案|作品|视频|提案|创作|提交照片|实地拍摄/.test(s)?55:/知识答题|在线答题|选择题/.test(s)?30:null
- const review=/无需答辩|不设答辩|仅线上评审|仅书面评审/.test(s)?30:/答辩|路演|现场评审|现场演示/.test(s)?90:/现场实操|限时|实操/.test(s)?70:null
- const values=[scope,selection,work,review]
+ const values=[scope,...ruleFactors(x)]
  const known=values.filter(v=>v!=null).length
  const used=values.map((v,i)=>v!=null&&Number.isFinite(weights[i])&&weights[i]>0?weights[i]:0)
  const sum=used.reduce((a,b)=>a+b,0)
  const points=known<2||!sum||!used.slice(1).some(Boolean)?null:Math.round(used.reduce((v,w,i)=>v+w*(values[i]??0),0)/sum*10)/10
- const band=points==null?bands[4]:bands[points<50?0:points<70?1:points<85?2:3]
+ const band=points==null?bands[4]:bands[points<55?0:points<70?1:points<85?2:3]
  return {points,band,values,known,sum,actual}
 }
 export function difficultyMatches(x,f,weights){

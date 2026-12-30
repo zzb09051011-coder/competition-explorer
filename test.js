@@ -12,8 +12,7 @@ import {updateFolders} from './web/local.js'
 import {planEvents} from './web/planner.js'
 
 const rows=catalog()
-const race='<div class="platform-item-cont"><h4><a href="/acm/contest/123">牛客测试赛</a></h4><ul><li>报名时间：2026-12-01 10:00 至 2026-12-20 20:00</li><li>比赛时间：2026-12-20 19:00 至 2026-12-20 21:00</li><li>主办方：nowcoder.com</li></ul></div>'
-const inputs=[race,'<a href="/html_cn/node/'+'a'.repeat(32)+'.html">数学建模测试公告</a>','<a href="info/1041/123.htm"><h3>计算机设计大赛测试公告</h3></a>']
+const inputs=['<a href="/html_cn/node/'+'a'.repeat(32)+'.html">数学建模测试公告</a>','<a href="info/1041/123.htm"><h3>计算机设计大赛测试公告</h3></a>']
 const sample=url=>inputs[sources.findIndex(s=>s.url===url)]||''
 
 test('离线构建不发出请求，个人字段和非公开链接不得进入快照',async()=>{
@@ -27,17 +26,13 @@ test('离线构建不发出请求，个人字段和非公开链接不得进入�
   assert.throws(()=>validate([{...rows[0],...extra}]))
  }
 })
-test('抓取实际影响报名窗口，公告只更新相关赛事，不改基础目录',async()=>{
- const a=await snapshot(rows,true,u=>sample(u)+sample(u))
- const b=await snapshot(rows,true,u=>sample(u).replace('12-20 20:00','12-19 20:00'))
- assert.deepEqual(a.report.sources.map(s=>s.count),[1,1,1,0,0,0,0])
- assert.equal(a.events.length,rows.length+1)
- const item=a.events.at(-1)
- assert.equal(item.id,'nc-123')
- assert.equal(item.end,'2026-12-20T20:00')
- assert.equal(b.events.at(-1).end,'2026-12-19T20:00')
- assert.equal(current(item,instant('2026-12-15')).status,'报名中')
- assert.equal(current(item,instant('2026-12-20T20:30')).status,'进行中')
+test('仅请求审核中的四组列表，重复公告不改基础目录',async()=>{
+ const requested=new Set()
+ const a=await snapshot(rows,true,u=>{requested.add(u);return sample(u)+sample(u)})
+ assert.deepEqual(sources.map(s=>s.id),['mcm','calc','design','campus'])
+ assert.deepEqual(requested,new Set(sources.map(s=>s.url)))
+ assert.deepEqual(a.report.sources.map(s=>s.count),[1,1,0,0])
+ assert.equal(a.events.length,rows.length)
  for(const id of ['mcm','calc']){
   const x=a.events.find(t=>t.id===id),original=rows.find(t=>t.id===id)
   assert.equal(x.end,original.end)
@@ -47,8 +42,8 @@ test('抓取实际影响报名窗口，公告只更新相关赛事，不改基�
  validate(a.events,a.report)
 })
 test('部分失败、错误日期、站外链接、空页面和全失败',async()=>{
- const partial=await snapshot(rows,true,u=>sample(u).replace('12-01','02-30').replace('info/1041','//invalid.example'))
- assert.deepEqual(partial.report.sources.map(s=>s.ok),[false,true,false,false,false,false,false])
+ const partial=await snapshot(rows,true,u=>sample(u).replace('info/1041','//invalid.example'))
+ assert.deepEqual(partial.report.sources.map(s=>s.ok),[true,false,false,false])
  await assert.rejects(snapshot(rows,true,()=>''),/全部公开来源失败/)
  await assert.rejects(snapshot(rows,true,()=>{throw Error()}),/全部公开来源失败/)
 })
@@ -65,7 +60,7 @@ test('数学建模来源区分临时超时、首页版式变化与访问限制',
     if(mode==='format')return '<html></html>'
     throw new DOMException('PRIVATE_SENTINEL','TimeoutError')
    }
-   return inputs[1].replace('/html_cn/','html_cn/')
+   return inputs[0].replace('/html_cn/','html_cn/')
   })
   const report=result.report.sources.find(s=>s.id==='mcm')
   assert.equal(calls.length,['blocked','tls'].includes(mode)?1:2)
@@ -108,7 +103,8 @@ test('工作流命令、文档、版本和脚本一致',()=>{
   assert(workflow.includes(term)&&doc.includes(term))
  }
  assert(workflow.includes('path: dist'))
- assert(!workflow.includes('push:'))
+ assert(workflow.includes('push:\n    branches: [main]\n    paths:'))
+ for(const pattern of ['web/**','*.js','catalog.json','official.json','.github/workflows/pages.yml'])assert(workflow.includes("      - '"+pattern+"'"))
  for(const file of assets.filter(x=>x.endsWith('.js')))execFileSync(process.execPath,['--check','web/'+file])
 })
 test('在隔离目录构建并通过项目子路径读取所有发布文件',async t=>{
@@ -143,27 +139,23 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
  fs.writeFileSync(path.join(tmp,'dist','unexpected.txt'),'PRIVATE_SENTINEL')
  assert.throws(run)
 })
-test('专项赛去重、国际比赛时区、部分失败保留与七天过期',async()=>{
+test('专项赛去重、无效日期、部分失败保留与七天过期',async()=>{
  const now=instant('2026-12-10T12:00')
  const design='<li class="match-item"><a href="/articleDetail/999999"><div class="name fnt_20">青年创想专项赛</div></a><div>截稿：2027-06-01 17:00</div></li>'
- const pages=[...inputs,design+design+design.replace('999999','999998').replace('06-01','02-30'),
-  JSON.stringify({status:'OK',result:[{id:2306,phase:'BEFORE',name:'Hello 2027',startTimeSeconds:instant('2027-01-05T12:00')/1000,durationSeconds:7200}]}),
-  '<div id="contest-table-upcoming"><table><tr><td><time>2027-01-02 21:00:00+0900</time><a href="/contests/abc491">AtCoder Beginner Contest 491</a></td><td>01:40</td></tr></table></div>']
+ const pages=[...inputs,design+design+design.replace('999999','999998').replace('06-01','02-30')]
  const first=await snapshot(rows,true,url=>pages[sources.findIndex(s=>s.url===url)],null,now)
- assert.deepEqual(first.report.sources.map(s=>s.count),[1,1,1,1,1,1,0])
+ assert.deepEqual(first.report.sources.map(s=>s.count),[1,1,1,0])
  const get=id=>first.events.find(x=>x.id===id)
  assert.equal(get('design-999999').end,'2027-06-01T17:00')
- assert.equal(get('cf-2306').stages[0].end,'2027-01-05T14:00')
- assert.equal(get('atcoder-abc491').stages[0].start,'2027-01-02T20:00')
  validate(first.events,first.report)
- const onlyOne=url=>url===sources[2].url?inputs[2]:''
+ const onlyOne=url=>url===sources[1].url?inputs[1]:''
  const second=await snapshot(rows,true,onlyOne,first,now+60000)
- assert.equal(second.report.sources[1].ok,false)
- assert.equal(second.report.sources[1].count,0)
- assert.equal(second.report.sources[1].retainedAt,now)
- assert(second.events.some(x=>x.id==='cf-2306'))
+ assert.equal(second.report.sources[0].ok,false)
+ assert.equal(second.report.sources[0].count,0)
+ assert.equal(second.report.sources[0].retainedAt,now)
+ assert(second.events.some(x=>x.id==='design-999999'))
  const expired=await snapshot(rows,true,onlyOne,second,now+8*86400000)
- assert(!expired.events.some(x=>x.id==='cf-2306'))
+ assert(!expired.events.some(x=>x.id==='design-999999'))
  await assert.rejects(snapshot(rows,true,()=>'',first,now+60000),/全部公开来源失败/)
 })
 
@@ -226,7 +218,7 @@ test('已有赛事绑定官网更名不破坏收藏、赛道和审核日期，�
  const calc=rows.find(x=>x.id==='calc')
  let requests=0
  const result=await snapshot(rows,true,u=>{
-  if(u===calc.site){requests++;return '<title>中国大学生计算机设计大赛</title>'+inputs[2]}
+  if(u===calc.site){requests++;return '<title>中国大学生计算机设计大赛</title>'+inputs[1]}
   if(u===ad.site)return '<title>全国大学生广告创意大赛</title><p>全国大学生广告艺术大赛更名为全国大学生广告创意大赛</p>'
   return sample(u)
  },null,Date.now(),[ad.site,calc.site])
@@ -315,7 +307,6 @@ test('公开收录保留全国目录，将普通训练与未核实场次分开',
  assert.equal(site.report.quality.archived.some(x=>x.id==='cmb'),true)
  const x={name:'高校赛道',source:'https://example.org/',site:'https://example.org/',fee:{person:100}}
  assert.equal(decision(x,x),'保留')
- for(const feedId of ['nowcoder','cf','atcoder'])assert.equal(decision({...x,feedId}),'待核对')
  assert.equal(decision({...x,name:'模拟赛'}),'训练或校内')
  assert.equal(decision({...x,name:'付费领证'}),'拒收')
 })
@@ -361,7 +352,7 @@ test('缺项不按低难度计，规则加权、筛选和统计分开',()=>{
  assert.equal(practical([a],'easy').length,0)
  assert.ok(difficultyMatches(a,{difficulty:'资料不足'}))
  const b={...a,guide:'初赛、复赛、决赛。提交实物，现场答辩。'}
- assert.ok(difficultyMatches(b,{difficulty:'较高',evidence:'至少三项依据'}))
+ assert.ok(difficultyMatches(b,{difficulty:'很高',evidence:'至少三项依据'}))
  assert.equal(score(b,[0,0,1,0]).band,'很高')
  assert.equal(score(b,[1,0,0,0]).points,null)
  assert.equal(ranked([a,b],'hard').length,1)
@@ -370,4 +361,25 @@ test('缺项不按低难度计，规则加权、筛选和统计分开',()=>{
  assert.equal(score(b).points,score(c).points)
  c.awards.winners=12
  assert.ok(!score(c).actual)
+})
+
+test('不同赛道独立评分，少数硬件要求不抬高其他赛道，省赛区不计作轮次',()=>{
+ const x={province:'全国',tracks:[{name:'作品设计'},{name:'视频创作'},{name:'硬件原型',tip:'参加答辩'}],guide:'省赛区参赛。'}
+ assert.deepEqual(score(x).values,[65,null,55,null])
+ assert.equal(score(x).points,58.3)
+ assert.equal(score(x).band,'适中')
+ x.tracks=[{name:'甲'},{name:'乙',tip:'提交实物'}]
+ assert.equal(score(x).points,null)
+ x.guide='初赛、决赛，不设复赛。无需提交硬件，无需答辩。'
+ assert.deepEqual(score(x).values,[65,75,null,null])
+ assert.equal(score(x).band,'较高')
+ assert.equal(score({...x,guide:'只需在线答题。',tracks:[]}).band,'较低')
+})
+test('移除平台不从旧快照恢复',async()=>{
+ const at=Date.now()
+ const ids=['nowcoder','cf','atcoder']
+ const prior={report:{at:at-10000,sources:ids.map(id=>({id,ok:true}))},events:ids.map(feedId=>({feedId,id:feedId+'-1'}))}
+ const data=await snapshot(rows,true,u=>sample(u),prior,at)
+ assert(!data.events.some(t=>ids.includes(t.feedId)))
+ assert(!data.report.sources.some(s=>ids.includes(s.id)))
 })
