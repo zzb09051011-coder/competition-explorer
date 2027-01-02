@@ -270,8 +270,8 @@ test('高校通知匹配新旧名、去重，未匹配只作线索，拒绝站�
 })
 
 import {decision,curate,inspectLink,rotateLinks,track,archiveRows,joinSeries,publicRounds,collectSeries} from './curate.js'
-import {score,difficultyMatches,ranked} from './web/model.js'
-import {practical} from './web/advisor.js'
+import {recognition,valueMatches} from './web/model.js'
+import {timeline,conflicts,recent,inRange,unread} from './web/schedule.js'
 import {awardRows} from './web/awards.js'
 
 test('按系列归档，新增月赛更新原卡，评审不开放报名，过期数据不续期',async()=>{
@@ -285,6 +285,10 @@ test('按系列归档，新增月赛更新原卡，评审不开放报名，过�
  const x=find(site)
  assert.equal(x.name,'快手·AI未来创造者挑战赛')
  assert.equal(x.rounds.length,6)
+ const phase=timeline(x).find(t=>t.kind==='比赛')
+ assert.equal(phase.from,'2026-11-23')
+ assert(phase.source.endsWith('id=158'))
+ assert.equal(site.events.filter(t=>t.competitionPeriod).length,25)
  assert.equal(site.report.sources[0].count,1)
  assert.equal(current(x,now).status,'报名中')
  assert.equal(current(x,now).source,'https://www.g-ican.com/competition/details?id=901')
@@ -346,34 +350,77 @@ test('按年追踪，历史档案校验来源，单年不推算，跨年不滚�
  x.resultEvidence.push({...item,date:'2025-05-10'})
  assert.equal(awardRows(x,'全部地区',at)[0].when,'2027-05')
 })
-test('缺项不按低难度计，规则加权、筛选和统计分开',()=>{
- const a={province:'全国',tracks:[],profile:[],name:'测试'}
- assert.equal(score(a).points,null)
- assert.equal(practical([a],'easy').length,0)
- assert.ok(difficultyMatches(a,{difficulty:'资料不足'}))
- const b={...a,guide:'初赛、复赛、决赛。提交实物，现场答辩。'}
- assert.ok(difficultyMatches(b,{difficulty:'很高',evidence:'至少三项依据'}))
- assert.equal(score(b,[0,0,1,0]).band,'很高')
- assert.equal(score(b,[1,0,0,0]).points,null)
- assert.equal(ranked([a,b],'hard').length,1)
- const c={...b,awards:{winners:4,total:10,source:'https://example.org/',note:'上届'}}
- assert.ok(difficultyMatches(c,{evidence:'有获奖统计'}))
- assert.equal(score(b).points,score(c).points)
- c.awards.winners=12
- assert.ok(!score(c).actual)
-})
 
-test('不同赛道独立评分，少数硬件要求不抬高其他赛道，省赛区不计作轮次',()=>{
- const x={province:'全国',tracks:[{name:'作品设计'},{name:'视频创作'},{name:'硬件原型',tip:'参加答辩'}],guide:'省赛区参赛。'}
- assert.deepEqual(score(x).values,[65,null,55,null])
- assert.equal(score(x).points,58.3)
- assert.equal(score(x).band,'适中')
- x.tracks=[{name:'甲'},{name:'乙',tip:'提交实物'}]
- assert.equal(score(x).points,null)
- x.guide='初赛、决赛，不设复赛。无需提交硬件，无需答辩。'
- assert.deepEqual(score(x).values,[65,75,null,null])
- assert.equal(score(x).band,'较高')
- assert.equal(score({...x,guide:'只需在线答题。',tracks:[]}).band,'较低')
+test('目录、地方标记和获奖依据独立，不靠名称、收费和赛制评分',()=>{
+ assert.equal(rows.filter(x=>valueMatches(x,{value:'全国目录'})).length,84)
+ assert.equal(rows.filter(x=>valueMatches(x,{value:'地方重点'})).length,16)
+ assert.equal(recognition(rows.find(x=>x.number===84)).scope,'仅职业院校赛道')
+ const x={name:'全国大赛',province:'全国',fee:{person:200},guide:'三轮答辩',resultEvidence:[{type:'plan',source:'https://example.org/'}]}
+ assert.deepEqual(recognition(x).tags,['待补依据'])
+ x.resultEvidence[0].type='published'
+ assert.ok(valueMatches(x,{value:'有获奖公示'}))
+ assert.ok(valueMatches(x,{value:'有获奖记录'}))
+ x.awards={total:20,winners:30,note:'上届',source:'https://example.org/'}
+ assert.ok(!valueMatches(x,{value:'有获奖统计'}))
+ x.awards.winners=2
+ assert.ok(valueMatches(x,{value:'有获奖统计'}))
+ assert(!fs.readFileSync('web/app.js','utf8').match(/获奖难度|设置公式|saveWeights/))
+})
+test('按起止月份查询，报名、交稿、比赛、出奖分列，跨月和仅月份均保留',()=>{
+ const source='https://example.org/a'
+ const x={source,tracks:[],start:'2026-12-12',end:'2027-02-10',stages:[
+  {source,name:'作品提交',end:'2027-02-15'},
+  {source,name:'总决赛',start:'2027-03-31',end:'2027-04-01'},
+  {source,name:'现场决赛',period:'2027 年 5 月上旬'},
+  {name:'省赛',start:'2027-01-30'}
+ ],resultEvidence:[{type:'plan',level:'国家级',source,date:'2027-06'}]}
+ const list=timeline(x,'全部地区',instant('2027-01-01'))
+ const find=(m,k)=>list.filter(t=>inRange(t,m,m,k,'已公布'))
+ assert.equal(find('2027-01','报名').length,1)
+ assert.equal(find('2027-01','比赛').length,0)
+ assert.equal(find('2027-02','交作品').length,1)
+ assert.equal(find('2027-04','比赛').length,1)
+ assert.equal(find('2027-05','比赛')[0].from,'2027-05')
+ assert.equal(find('2027-06','出奖').length,1)
+ const race=find('2027-04','比赛')[0]
+ const pair=[{...race,x:{id:'a'}},{...race,x:{id:'b'}}]
+ assert.equal(conflicts(pair).size,2)
+ pair[0].basis='历届推算'
+ assert.equal(conflicts(pair).size,0)
+})
+test('有证据的同期推算不落在具体日期，历史参考可分开检索',()=>{
+ const source='https://example.org/contest'
+ const x={start:'2026-03-12',end:'2026-04-21',source,tracks:[],cycles:[{source,start:'2025-03-19',end:'2025-04-30'}]}
+ const list=timeline(x,'全部地区',instant('2027-01-12'))
+ const est=list.find(t=>t.basis==='历届推算')
+ assert.equal(est.from,'2027-03')
+ assert(!inRange(est,'2027-03','2027-06','报名','已公布'))
+ assert(inRange(est,'2027-03','2027-06','报名','含推算'))
+ assert(list.some(t=>t.basis==='历史参考'&&t.from==='2025-03-19'))
+})
+test('变更按发现日过滤，首轮静默，重复采集不再次提醒，保留旧记录时不误报',()=>{
+ const source='https://example.org/',at=instant('2027-01-03T23:55')
+ const make=(time,extra)=>({report:{at:time,sources:[]},events:[{id:'a',name:'学科挑战赛',site:source,source,tracks:[],...extra}]})
+ const old=make(at-60000,{end:'2027-04-20',news:[]})
+ const fresh=make(at,{end:'2027-04-25',news:[{title:'关于发布新赛题的公告',url:source+'a'}],rounds:[{year:'2027',label:'3月月赛',site:source+'c',start:'2027-03-01',end:'2027-03-31',seen:at}]})
+ track(old)
+ assert.equal(recent(old.events,7,at).length,0)
+ const annual=make(at,{end:'2027-04-25'})
+ track(annual,old)
+ assert.equal(recent(annual.events,1,at)[0].kind,'报名截止')
+ track(fresh,old)
+ assert.deepEqual(recent(fresh.events,1,at).map(t=>t.kind),['新增公告','新增场次'])
+ const next=structuredClone(fresh)
+ next.report.at+=600000
+ track(next,fresh)
+ assert.equal(recent(next.events,1,next.report.at).length,0)
+ assert.equal(recent(next.events,3,next.report.at).length,2)
+ assert(unread(next.events[0],at-1))
+ assert(!unread(next.events[0],at))
+ assert(!unread(next.events[0],undefined))
+ const stale=make(at+600000,{retainedAt:at,end:'2027-05-12'})
+ track(stale,fresh)
+ assert(!unread(stale.events[0],at))
 })
 test('移除平台不从旧快照恢复',async()=>{
  const at=Date.now()

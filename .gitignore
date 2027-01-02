@@ -23,6 +23,7 @@
 !/web/app.js
 !/web/advisor.js
 !/web/model.js
+!/web/schedule.js
 !/web/awards.js
 !/web/local.js
 !/web/notice.js

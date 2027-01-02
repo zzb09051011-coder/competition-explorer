@@ -88,11 +88,33 @@ export function track(site,previous){
    record('更名',old.name,x.name)
    record('届次',old.edition,x.edition)
    if(typeof old.site==='string'&&URL.canParse(old.site)&&old.site!==x.site)record('官网',new URL(old.site).hostname,new URL(x.site).hostname)
-   if(dateOK(old.end)&&dateOK(x.end))record(x.dateType==='征集'?'截稿':'报名截止',old.end,x.end)
-   if(dateOK(old.start)&&dateOK(x.start))record('报名开始',old.start,x.start)
+   if(!x.rounds){
+    if(dateOK(x.end))record(x.dateType==='征集'?'截稿':'报名截止',dateOK(old.end)?old.end:'未记录',x.end)
+    if(dateOK(x.start))record('报名开始',dateOK(old.start)?old.start:'未记录',x.start)
+   }
+   if(!x.newsAt&&!x.bulletinAt){
+    const past=[...linksOf(old),...(old.savedNews||[])]
+    for(const t of linksOf(x)){
+     const prior=past.find(a=>a.url===t.url)
+     if(!prior&&changes.some(c=>c.after===t.title))continue
+     if(!prior&&old.changes?.some(c=>c.kind==='新增公告'&&c.after===t.title))continue
+     if(!prior&&(!old.news&&x.news?.includes(t)&&previous.report.sources?.some(s=>s.id===x.id&&!s.ok)))continue
+     record(prior?'公告标题':'新增公告',prior?.title||'未记录',t.title)
+    }
+   }
+   for(const r of x.rounds||[]){
+    const prior=old.rounds?.find(t=>t.site===r.site)
+    if(!prior&&r.seen===now&&instant(r.end,true)>=now)record('新增场次','未记录',r.year+' 年 '+r.label+' · '+r.start+' 至 '+r.end)
+    if(prior&&dateOK(prior.start)&&dateOK(prior.end))record('场次时间',prior.start+' 至 '+prior.end,r.start+' 至 '+r.end)
+   }
+   for(const t of x.stages||[]){
+    const prior=old.stages?.find(a=>a.name===t.name&&a.track===t.track&&a.region===t.region)
+    const describe=s=>s&&[s.name,s.start,s.end,s.period].filter(Boolean).join(' ')
+    if(t.source&&(t.start||t.end||t.period))record('赛程',describe(prior)||'未记录',describe(t))
+   }
   }
   if(Array.isArray(old.changes))for(const c of old.changes.slice(0,20)){
-   if(!['更名','届次','官网','报名开始','报名截止','截稿'].includes(c?.kind)||!Number.isSafeInteger(c.at)||c.at>at||c.at<now-5*366*day||!safeText(c.before)||!safeText(c.after))continue
+   if(!['更名','届次','官网','报名开始','报名截止','截稿','新增公告','公告标题','新增场次','场次时间','赛程'].includes(c?.kind)||!Number.isSafeInteger(c.at)||c.at>at||c.at<now-5*366*day||!safeText(c.before)||!safeText(c.after))continue
    changes.push({at:c.at,kind:c.kind,before:c.before,after:c.after})
   }
   if(changes.length)x.changes=changes.slice(0,20)
@@ -288,6 +310,12 @@ export function publicRounds(html){
 }
 export function joinSeries(site,previous,extra=[]){
  const now=site.report.at||Date.now()
+ for(const x of site.events){
+  if(!x.ican)continue
+  const period=x.profile[0]?.match(/^比赛时间 (20\d\d-\d\d-\d\d) 至 (20\d\d-\d\d-\d\d)$/)
+  if(!period||!dateOK(period[1])||!dateOK(period[2])||period[1]>period[2])continue
+  x.competitionPeriod={start:period[1],end:period[2],label:x.name.match(/【([^】]+)】/)?.[1]||'',source:x.source}
+ }
  for(const [id,name,short] of series){
   const x=site.events.find(x=>x.id===id)
   if(!x)continue

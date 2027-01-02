@@ -1,4 +1,4 @@
-import {windowFor,current,score,instant,status,zone,eligible,feeText} from './model.js'
+import {windowFor,current,instant,status,zone,eligible,feeText} from './model.js'
 import {normalizeNotice} from './notice.js'
 
 export const stages=['感兴趣','准备报名','已报名','备赛中','已提交','已获奖']
@@ -123,7 +123,7 @@ export function feeFor(t,n){
  if(!n&&fee.person&&t.max!==1)return null
  return (fee.person||0)*(n||1)+(fee.team||0)
 }
-export function matchOptions(x,user,now=Date.now(),includeFuture=false,weights){
+export function matchOptions(x,user,now=Date.now(),includeFuture=false){
  if(!eligible(x,user))return []
  const n=+user.people||0
  const results=[]
@@ -151,11 +151,7 @@ export function matchOptions(x,user,now=Date.now(),includeFuture=false,weights){
   if(st!=='未开始'&&user.days&&v.end&&instant(v.end,true)-now<p.low*86400000)unknown.push('距报名截止不足 '+p.low+' 天，请核对交稿时间')
   if(user.goal==='积累作品集')weigh(12,p.materials.length,'可产出作品','提交物待核对')
   if(user.goal==='冲击国奖')weigh(12,x.province==='全国'&&x.number,'全国榜单赛事','未匹配全国榜单')
-  if(user.goal==='锻炼能力'){
-   const d=score(x,weights)
-   if(d.points==null)unknown.push('难度资料不足')
-   else weigh(12,d.points<70,'规则估算难度适中','可能有挑战')
-  }
+  if(user.goal==='锻炼能力'&&p.materials.length)reasons.push('可练习准备'+p.materials[0])
   if(x.accessNote)unknown.push(x.accessNote)
   results.push({x,v,st,p,reasons,unknown,specific:hits.some(k=>skills[k].test(v.name)),points:Math.round(100*points/total)})
  }
@@ -193,8 +189,8 @@ export function radar(events,tab,now=Date.now()){
   seen.add(key);return true
  })
 }
-export const otherRanks={free:'免费赛事',solo:'个人参赛',online:'全程线上',newest:'最新发布',easy:'新手友好',prize:'奖金榜'}
-export function practical(events,key,now=Date.now(),weights){
+export const otherRanks={free:'免费赛事',solo:'个人参赛',online:'全程线上',newest:'最新发布',easy:'备赛用时短',prize:'奖金榜'}
+export function practical(events,key,now=Date.now()){
  const rows=[]
  for(const x of events){
   if(key==='newest'){
@@ -202,11 +198,8 @@ export function practical(events,key,now=Date.now(),weights){
   }else if(key==='prize'){
    if(x.prize?.source&&x.prize.amount>0)rows.push({x,points:x.prize.amount,label:'¥ '+x.prize.amount.toLocaleString('zh-CN'),sub:x.prize.note})
   }else if(key==='easy'){
-   const d=score(x,weights)
-   if(d.points==null)continue
    const p=prep(x)
-   const points=Math.round(100-d.points*.55-Math.min(30,p.low*2)+(fits(x,{form:'个人'})?5:0)+(fits(x,{cost:'免费'})?5:0))
-   rows.push({x,points,label:points+' 分',sub:'平台估算 · 备赛 '+p.low+'–'+p.high+' 天'})
+   rows.push({x,points:-p.low,label:p.low+'–'+p.high+' 天',sub:'备赛用时估计 · 按最少准备天数排序'})
   }else{
    const v=variants(x).filter(v=>key==='free'?v.cost==='免费':key==='online'?v.venue==='全程线上':v.form.includes('个人')).sort((a,b)=>sortTime(a)-sortTime(b))[0]
    if(v)rows.push({x,points:-sortTime(v),label:sortTime(v)<9e14?v.end.slice(0,10):'待新公告',sub:[v.name,otherRanks[key],v.fee&&feeText(v.fee)].filter(Boolean).join(' · ')})

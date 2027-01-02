@@ -1,4 +1,4 @@
-import {disciplines,current,instant,score,zone} from './model.js'
+import {disciplines,current,instant,zone} from './model.js'
 import {variants,matchOptions,feeFor,prep} from './advisor.js'
 import {awardMatches,awardRows,hasAwardFilter} from './awards.js'
 
@@ -10,7 +10,7 @@ export function perPerson(v,n){
  if(!v.fee||v.fee.currency==='USD'||!v.fee.person&&!v.fee.team||v.fee.team&&!count)return null
  return Math.ceil(((v.fee.person||0)*100+(v.fee.team||0)*100/(count||1))-.000001)/100
 }
-export function trackFacts(x,v,region,now=Date.now(),user={},weights){
+export function trackFacts(x,v,region,now=Date.now(),user={}){
  const branch={...x,start:v.start,end:v.end,tracks:[],finished:v.finished}
  const track=x.tracks[variants(x).indexOf(v)]
  const p=prep({...branch,tracks:track?[track]:[]})
@@ -27,17 +27,17 @@ export function trackFacts(x,v,region,now=Date.now(),user={},weights){
  const awards=(hasAwardFilter(user)?awardMatches(x,{...user,region},now):awardRows(x,region,now))
   .filter(r=>(!r.tracks?.length||r.tracks.includes(v.name))&&(!v.end||r.when>=v.end.slice(0,7))&&(!w.target||r.when>=w.target))
  const onsite=v.venue==='全程线上'?'全程线上':v.venue==='线下'?'含线下环节':v.venue==='线上初赛'?'初赛线上':''
- return {x,v,w,p,due,until,total,share,awards,onsite,hard:score(x,weights).points}
+ return {x,v,w,p,due,until,total,share,awards,onsite}
 }
-export function planEvents(events,u,now=Date.now(),weights){
+export function planEvents(events,u,now=Date.now()){
  const result=[]
  const sort=(a,b)=>a.band-b.band||b.points-a.points||Number(b.specific)-Number(a.specific)||a.time-b.time
  for(const x of events){
   if(u.subject&&u.subject!=='不限'&&!disciplines(x).includes(u.subject))continue
   const options=[]
-  for(const m of matchOptions(x,u,now,true,weights)){
+  for(const m of matchOptions(x,u,now,true)){
    const {v,st,unknown,reasons}=m
-   const facts=trackFacts(x,v,u.region,now,u,weights)
+   const facts=trackFacts(x,v,u.region,now,u)
    const {p,w,due,until,share,awards}=facts
    if(hasAwardFilter(u)&&!awards.length||until!==null&&until<=0)continue
    if(u.venue&&u.venue!=='不限'&&v.venue!==u.venue)continue

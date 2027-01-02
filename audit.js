@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 import path from 'node:path'
 
-export const assets='index.html style.css suite.css planner.css app.js advisor.js model.js awards.js local.js notice.js intake.js planner.js progress.js resources.js icons.svg logo.svg trophy.png lucide-LICENSE.txt'.split(' ')
+export const assets='index.html style.css suite.css planner.css app.js advisor.js model.js schedule.js awards.js local.js notice.js intake.js planner.js progress.js resources.js icons.svg logo.svg trophy.png lucide-LICENSE.txt'.split(' ')
 export const output=[...assets,'events.json'].sort()
 const files=['.gitignore .gitattributes .github/workflows/pages.yml README.md package.json official.json catalog.json curate.js build.js audit.js refresh.js preview.js test.js'.split(' '),assets.map(f=>'web/'+f)].flat().sort()
 const digest='3475132e13ea2b655f2aa1ffcd48b58a021eb50c74dab5951739212c8c75e4d5'
