@@ -18,6 +18,10 @@ node preview.js
 
 ## 采集与更新
 
+每个详情页都能查看任务和备赛示例，有已知赛道或组别时可以切换。示例由编辑按赛道、赛事或主题整理，仅供启发，不代表历届获奖作品。未列出赛道时按整场介绍，身份组别可能共用任务。目录资料和公告要求分开显示。
+
+联网构建会检查大广赛、计算机设计大赛和好创意穿戴类的指定公告，也会在轮检中尝试解析与赛事名、年份、赛道标题匹配的完整公告。仅提取已识别的规格或条件，不保存任意网页原文。未能核对时保留目录说明，不将未识别的要求视为无限制。详见 track-notices.js 和 web/briefs.js。
+
 基础目录 catalog.json 由内置赛事条目、公开公告链接、赛道与规则整理而来。322 项记录属于初始资料，未逐项在线复核。费用、资格、时间及往届推算仅供参考。按主办方最新原文报名。
 
 | 公开输入 | 构建时读取内容 |
@@ -70,7 +74,7 @@ node preview.js
 
 ## 公开文件清单
 
-仅允许以下 32 个仓库文件，清单同步维护在 audit.js 和 .gitignore。请勿加入父目录、本机数据、个人记录、密钥、日志或构建产物。修改基础目录后应人工检查字段、文字及链接，再更新 audit.js 中以 LF 换行计算的 SHA-256。自动扫描不能替代人工审查。
+仅允许以下 34 个仓库文件，清单同步维护在 audit.js 和 .gitignore。请勿加入父目录、本机数据、个人记录、密钥、日志或构建产物。修改基础目录后应人工检查字段、文字及链接，再更新 audit.js 中以 LF 换行计算的 SHA-256。自动扫描不能替代人工审查。
 
 ```text
 .gitignore
@@ -81,6 +85,7 @@ package.json
 catalog.json
 official.json
 curate.js
+track-notices.js
 build.js
 audit.js
 refresh.js
@@ -91,6 +96,7 @@ web/style.css
 web/suite.css
 web/planner.css
 web/app.js
+web/briefs.js
 web/advisor.js
 web/model.js
 web/schedule.js
@@ -107,4 +113,4 @@ web/trophy.png
 web/lucide-LICENSE.txt
 ```
 
-站点共 20 个文件，包含上述 web/ 中的 19 个文件（直接放在站点根目录）及构建生成的 events.json。后者仅含公开赛事 events 和来源统计 report。图标许可随站点提供。
+站点共 21 个文件，包含上述 web/ 中的 20 个文件（直接放在站点根目录）及构建生成的 events.json。后者仅含公开赛事 events 和来源统计 report。图标许可随站点提供。

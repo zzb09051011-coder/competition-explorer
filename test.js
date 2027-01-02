@@ -111,7 +111,7 @@ test('在隔离目录构建并通过项目子路径读取所有发布文件',asy
  const tmp=fs.mkdtempSync(path.resolve('.test-'))
  t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}))
  fs.mkdirSync(path.join(tmp,'web'))
- for(const name of ['package.json','catalog.json','official.json','curate.js','audit.js','build.js','refresh.js','preview.js',...assets.map(f=>'web/'+f)]){
+ for(const name of ['package.json','catalog.json','official.json','curate.js','track-notices.js','audit.js','build.js','refresh.js','preview.js',...assets.map(f=>'web/'+f)]){
   fs.copyFileSync(name,path.join(tmp,name))
  }
  fs.mkdirSync(path.join(tmp,'data'))
@@ -429,4 +429,60 @@ test('移除平台不从旧快照恢复',async()=>{
  const data=await snapshot(rows,true,u=>sample(u),prior,at)
  assert(!data.events.some(t=>ids.includes(t.feedId)))
  assert(!data.report.sources.some(s=>ids.includes(s.id)))
+})
+
+import {briefFor} from './web/briefs.js'
+import {noticeFacts,prepareTracks,collectTrackNotices,attachFacts} from './track-notices.js'
+test('每场比赛和每个已知赛道都有站内任务和备赛示例，公告要求单列',async()=>{
+ const site=await snapshot(rows,false)
+ joinSeries(site)
+ curate(site,rows,[])
+ prepareTracks(site.events)
+ prepareTracks(site.events)
+ for(const x of site.events)for(const t of x.tracks.length?x.tracks:[{}]){
+  const b=briefFor(x,t)
+  assert(b.task&&b.example,x.name)
+  assert.doesNotMatch([b.task,b.example,...b.info].join(' '),/https?:|www\.|<script/i)
+  assert.deepEqual(b.facts,[])
+ }
+ for(const [id,count] of [['ad',9],['contest-99ff6e271b18145a',24]]){
+  const x=site.events.find(v=>v.id===id)
+  assert.equal(x.tracks.length,count)
+  assert.equal(new Set(x.tracks.map(t=>briefFor(x,t).example)).size,count)
+ }
+ site.report.live=true
+ await collectTrackNotices(site,async()=>{throw Error('网络失败')},()=>({message:'网络失败'}))
+ assert.equal(site.report.sources.filter(t=>t.kind==='赛道要求'&&!t.ok&&t.reason).length,3)
+ assert(site.events.find(t=>t.id==='ad').tracks.every(t=>!t.noticeSpec))
+})
+test('核对届次、分段和子类别，丢弃无关文字及受限页面',()=>{
+ const ad=structuredClone(rows.find(x=>x.id==='ad'))
+ prepareTracks([ad])
+ const doc=`第18届全国大学生广告艺术大赛参赛指南
+ 四、作品规格及提交要求
+ A.平面类
+ 线上提交：jpg格式，单个文件不大于5MB；
+ <script>线上提交：MP4格式，文件不超过9MB</script>
+ B.视频类
+ 线上提交：mp4格式，影视广告、短视频广告文件大小不超过30MB，微电影广告文件大小不超过50MB；
+ D.互动类
+ Db 线下互动广告：不限。mp4格式文件，视频时长180秒以内（含180秒），大小不超过50MB。
+ E.广播类
+ 联系电话：线上提交：PDF格式`
+ assert.deepEqual(noticeFacts(ad,doc.replace('18','17')),[])
+ assert.deepEqual(noticeFacts(ad,'<title>访问受限</title>'+doc),[])
+ assert.equal(attachFacts(ad,doc,ad.source,1),3)
+ const read=name=>briefFor(ad,ad.tracks.find(t=>t.name===name)).facts.join()
+ assert.equal(read('平面类'),'线上文件 JPG，上限 5 MB')
+ assert.match(read('视频类'),/30 MB.*微电影.*50 MB/)
+ assert.match(read('互动类'),/^线下互动广告/)
+ assert.equal(read('动画类'),'')
+ const design=rows.find(x=>x.id==='contest-99ff6e271b18145a')
+ const txt='智慧感知穿戴类\n作品要求：视频长度2-10分钟，清晰度不低于1080P，视频格式:MP4，并提交作品宣传图4张。'
+ assert.equal(noticeFacts(design,txt,'智慧感知穿戴类')[0][1].length,4)
+ assert.deepEqual(noticeFacts(design,txt,'动画短片类'),[])
+ const event={name:'测试大赛',edition:'2026',tracks:[{name:'产品赛道'},{name:'设计赛道'}]}
+ const html='<h1>2026测试大赛</h1><p>产品赛道</p><p>提交要求：报告不超过20页</p><p>设计赛道</p><p>提交：PDF格式</p>'
+ assert.deepEqual(noticeFacts(event,html),[['产品赛道',['报告最多 20 页']],['设计赛道',['文件格式 PDF']]])
+ assert.deepEqual(noticeFacts(event,html.replace('2026','2025')),[])
 })

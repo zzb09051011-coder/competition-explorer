@@ -12,6 +12,7 @@
 !/web/intake.js
 !/build.js
 !/curate.js
+!/track-notices.js
 !/audit.js
 !/refresh.js
 !/preview.js
@@ -24,6 +25,7 @@
 !/web/advisor.js
 !/web/model.js
 !/web/schedule.js
+!/web/briefs.js
 !/web/awards.js
 !/web/local.js
 !/web/notice.js

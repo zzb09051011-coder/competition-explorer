@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {assets,output,read,directory,catalog,validate,auditOutput} from './audit.js'
 import {curate,track,collectArchives,rotateLinks,collectSeries} from './curate.js'
-import {snapshot,request} from './refresh.js'
+import {collectTrackNotices} from './track-notices.js'
+import {snapshot,request,classify} from './refresh.js'
 
 const args=process.argv.slice(2)
 assert(['','--refresh','--refresh --previous-public'].includes(args.join(' ')),'使用 node build.js [--refresh [--previous-public]]')
@@ -29,6 +30,7 @@ const previous=await previousPublic(),approved=JSON.parse(read('official.json'))
 const site=await snapshot(input,args.includes('--refresh'),undefined,previous,Date.now(),approved)
 await collectSeries(site,previous,request)
 curate(site,input,approved)
+await collectTrackNotices(site,request,classify)
 if(site.report.live){
  await collectArchives(site,request)
  track(site,previous)

@@ -1,3 +1,4 @@
+import {briefFor} from './briefs.js'
 import {extract,officialURL,byLink,nameKey,namesOf} from './intake.js'
 import {entryKey,personalEvents,savePersonal,removePersonal,setting,persist,folderKey,readFolders,saveFolder} from './local.js'
 import {planEvents,bands,trackFacts} from './planner.js'
@@ -434,8 +435,56 @@ function signalChip(x){
  const t=x.archived?'已归档':x.personal?'本地收录':x.retainedAt?'沿用上次数据':x.live?'公开采集':trust(x)
  return `<span class="trust ${t==='来源异常'?'down':t.includes('官方')||t==='时间已核实'?'up':t.includes('预计')?'estimate':''}">${esc(t)}</span>`
 }
+let chosenTrack='',expandedTracks=false
+function trackGuide(x){
+ const many=x.tracks.length>1
+ const index=Math.max(0,x.tracks.findIndex(t=>t.name===chosenTrack))
+ const t=x.tracks[index]||{},v=variants(x)[index]||{}
+ const brief=briefFor(x,t),source=x.noticeSpec||t.noticeSpec
+ const selected=t.name||'赛事任务'
+ const groupOnly=/^(?:本科|研究生|专科|青年|学生|高校|公开|旅客|居民|大学生|社会大众|高职|个人|团队|专业|非专业|成人|教师|留学生)组$/.test(selected)
+ const time=(t.start||t.end)?span(v.start,v.end):''
+ const members=x.verified?.team?.[t.name]||t.team||team(x)
+ const conditions=[members,v.fee&&feeText(v.fee),v.venue,v.cross,v.entry,v.ai&&'AI '+v.ai,v.teacher&&'导师'+v.teacher,v.major].filter(s=>s&&!/待确认|待核查|未说明/.test(s))
+ const specs=brief.facts.length?brief.facts.join(' · '):''
+ const visible=x.tracks.map((track,i)=>({track,i})).filter(({i})=>expandedTracks||i<4||i===index)
+ const detail=brief.info.filter(s=>!/^月赛和晋级阶段|^各场次单独|^仅采集|^以下为本专项/.test(s))
+ const label=x.personal?'个人填写':x.edition||'公开目录'
+ return `<section class="trackGuide" aria-label="赛道与任务">
+ <div class="briefTop"><h3>${many?'选择赛道或组别':x.tracks.length?'赛道与任务':'赛事任务'}</h3>${many?'<span>共 '+x.tracks.length+' 项</span>':''}</div>
+ ${many?`<div class="trackPicker">${visible.map(({track,i})=>`<button type="button" data-act="pickBrief" data-id="${i}" aria-pressed="${index===i}">${esc(track.name)}</button>`).join('')}
+ ${x.tracks.length>4?`<button class="moreTracks" data-act="expandTracks" aria-expanded="${expandedTracks}">${expandedTracks?'收起选项':'展开全部 '+x.tracks.length+' 项'}</button>`:''}</div>`:''}
+ <div class="briefContent" aria-live="polite">
+ ${t.name?'<h4>'+esc(selected)+'</h4>':''}
+ ${groupOnly?'<small>这里按参赛身份分组，下面介绍整场比赛的任务。</small>':''}
+ ${time?'<p class="briefTime">'+(x.dateType==='征集'?'征集':'报名')+' · '+esc(time)+'</p>':''}
+ ${brief.task?'<p><b>做什么</b>'+esc(brief.task)+'</p>':'<p>现有资料还不足以说明具体任务。</p>'}
+ ${brief.example?'<p><b>怎么开始</b>'+esc(brief.example)+'</p>':''}
+ ${brief.editorial?'<small>以上为备赛思路与示例，具体命题以当届要求为准。</small>':''}
+ ${specs?'<p class="briefFacts"><b>公告要求</b>'+esc(specs)+'</p>':''}
+ ${conditions.length?'<p><b>参赛条件</b>'+esc([...new Set(conditions)].join(' · '))+'</p>':''}
+ ${detail.length?'<div class="briefNotes"><b>'+esc(label)+' · '+(x.personal?'我的记录':'目录资料')+'</b>'+detail.map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>':''}
+ ${!source&&!detail.some(v=>/提交|报送|交付|格式|页数|秒钟|分钟|上传|参赛材料/.test(v))?'<small>尚未提取到具体提交规格。</small>':''}
+ </div></section>`
+}
+function chooseGuide(index){
+ const x=eventBy(detailID),panel=modal.querySelector('.trackGuide')
+ if(!x||!panel)return
+ if(index===null)expandedTracks=!expandedTracks
+ else{
+  if(!x.tracks[index])return
+  chosenTrack=x.tracks[index].name
+  expandedTracks=false
+ }
+ const before=modal.scrollTop
+ panel.outerHTML=trackGuide(x)
+ const next=modal.querySelector('.trackGuide')
+ next.querySelector(index===null?'.moreTracks':'[aria-pressed=true]')?.focus({preventScroll:true})
+ modal.scrollTop=before
+ if(index!==null&&next.getBoundingClientRect().top<modal.getBoundingClientRect().top+65)next.scrollIntoView({block:'start'})
+}
 function detail(id){
- if(detailID!==id||dialogType!=='detail')detailTab=0
+ if(detailID!==id||dialogType!=='detail'){detailTab=0;chosenTrack='';expandedTracks=false}
  detailID=id
  const x=eventBy(id),w=current(x),p=prep(x),vs=variants(x)
  markRead(x)
@@ -473,6 +522,7 @@ function detail(id){
  const trackWindow=current({...x,start:v.start,end:v.end,tracks:[{name:v.name,start:v.start,end:v.end}]})
  return `<div class="track"><strong><b>${i+1}</b>${esc(v.name||'统一参赛要求')}</strong>
  ${t.target&&eventBy(t.target)?act('detail','查看赛项','ChevronRight','text',t.target):''}
+ ${act('openBrief','查看任务与要求','','text',String(i))}
  <p class="trackTime">${badgeStatus(trackWindow)} ${trackWindow.status==='未开始'?'往届报名':'报名时间'}　${span(v.start,v.end)||'未公布'}</p>
  <p>${[valid(x.verified?.team?.[v.name]||t.team)?esc(x.verified?.team?.[v.name]||t.team):esc(team(x)),v.fee&&esc(feeText(v.fee)),v.fee?.source&&link(v.fee.source,'收费依据')].filter(Boolean).join(' · ')}</p>
  <p>${esc([v.venue,v.cross,v.entry,v.ai&&'AI '+v.ai,v.teacher&&'导师'+v.teacher,v.major].filter(Boolean).join(' · '))}</p>
@@ -501,6 +551,7 @@ function detail(id){
  <div class="detailTitle">${emblem(x)}<div><h2>${esc(x.name)}</h2><p>${esc(x.edition)}</p></div>${star(x)}</div>
  ${x.aliases?.length?'<p class="organizer">曾用名 / 别名　'+esc(x.aliases.filter(n=>!x.rounds?.some(t=>t.name===n)).join('、'))+'</p>':''}${badges(x)}<p class="organizer">主办方　${esc(x.organizer)}</p>
  <div class="dates tone-${phase(w)[0]}"><strong>${w.status==='已公布截止'?'截止时间':w.closed?'本届报名时间':forecast(w)||(w.name?'当前赛道 · '+esc(w.name):'报名时间')}</strong>${badgeStatus(w)}<div>${w.status==='未开始'&&(w.start||w.end)?'往届报名　':''}${span(w.start,w.end)}</div>${estimateNote(w)}${w.status==='未开始'?'<small>下届时间以官方公告为准。</small>':''}</div>
+ ${trackGuide(x)}
  ${linkNote(x)}${roundPanel(x)}${valuePanel(x)}
  ${progress(x,f.region,esc,link,true)}
  ${resultInfo(x,true)}
@@ -806,6 +857,9 @@ document.addEventListener('click',async e=>{
   case 'remove':show('help',topbar('移除自录赛事')+'<div class="body">确认从此浏览器移除这场赛事？已有文件夹中的记录会保留。</div><div class="modalBottom">'+act('close','取消','','btn secondary')+act('confirmRemove','确认移除','','btn danger',id)+'</div>');break
   case 'confirmRemove':removePersonal(id);modal.close();await reload();toast('自录赛事已移除');break
   case 'star':pickFolder(id);break
+  case 'expandTracks':chooseGuide(null);break
+  case 'pickBrief':chooseGuide(+id);break
+  case 'openBrief':chooseGuide(+id);modal.querySelector('.trackGuide')?.scrollIntoView({block:'start'});break
   case 'pane':detailTab=sections.indexOf(id);detail(detailID);break
   case 'prefs':prefs();break
   case 'forget':pref=null;bandView='全部';matchLimit=12;results();break

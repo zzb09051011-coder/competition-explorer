@@ -379,3 +379,22 @@ article[data-theme]:hover{box-shadow:0 9px 22px #50658722}
 .dateTools,.calChoices{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0}.dateTools label{display:flex;align-items:center;gap:8px;font-size:14px;color:#385173}.dateTools input,.dateTools select{font:inherit;border:1px solid #d9e5ff;border-radius:12px;color:#153a70;background:white;min-height:38px;padding:6px 9px;max-width:100%}.feedPanel{margin:16px 0}.calHint,.feedPanel p,.feedRow small{color:#52698b;font-size:14px;line-height:1.65}.feedRow{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #dfe9fa}.feedRow:last-child{border:0}.feedRow button:first-child{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere;color:#193356}.feedRow button:first-child:hover{color:#245cdb}.feedRow small{display:block;margin-top:4px}.feedRow>a{flex:none;color:#2558de}.timing p{font-size:14px}.feedRow .btn{flex:none}.switcher{max-width:100%;flex-wrap:wrap}@media(max-width:640px){.dateTools label{width:100%;justify-content:space-between}.dateTools input,.dateTools select{width:67%}.feedRow{gap:6px}.feedRow .btn{font-size:12px;padding:6px}.feedRow small{font-size:12px}.calChoices{gap:5px}}
 .feedPanel .feedRow>button:first-child{display:block;text-align:left}.feedPanel .feedRow small{margin-left:0}.calChoices .chip.selected,.feedPanel .chip.selected,.filterBox .chip.selected:hover{background:#2457df;color:white}.rating summary,.timing summary{cursor:pointer}.dateTools .btn.primary{color:white;background:#2457df}
 .filterGroup{border-bottom:1px solid #dce6f5;padding:3px 0 8px}.filterGroup>summary,.calExtra>summary{font-size:15px;font-weight:650;color:#223d68;cursor:pointer;padding:13px 0}.filterGroup>summary small{display:block;color:#2657cb;margin:4px 0 0 16px;font-weight:500}.filterGroup>summary small:empty{display:none}.filterGroup[open]{padding-bottom:18px}.filterGroup[open]>summary{color:#2159d9}.filterGroup h3{font-size:14px;margin:12px 0 7px}.calExtra>summary{color:#426090;padding:4px 0;font-size:14px}.drawer .modalBottom{gap:8px;flex-wrap:wrap}.filterGroup .choices .chip.selected,.filterBox .row button.chip.selected,.calendar .calChoices button.chip.selected{color:white;background:#285ee6;border-color:#285ee6}
+
+.trackGuide{margin:15px 0;padding:16px 18px;border-radius:18px;border:1px solid #dce6f7;background:#fff;scroll-margin-top:74px;overflow-wrap:anywhere}
+.briefTop,.trackPicker{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.briefTop{justify-content:space-between;margin-bottom:10px}
+.detail .trackGuide .briefTop h3,.detail .trackGuide h4{font-size:16px;margin:0;line-height:1.5;color:#172f58}
+.briefTop span,.trackGuide small{font-size:13px;line-height:1.65;color:#566c8e}
+.trackPicker{margin-bottom:12px}
+.trackPicker button,.trackGuide .moreTracks{border-radius:12px;padding:7px 11px;font-size:14px;line-height:1.5;text-align:left;color:#304f82;background:#f0f5fe;max-width:100%;white-space:normal}
+.trackPicker button:hover{box-shadow:inset 0 0 0 1px #97b6ff}
+.trackPicker .moreTracks{color:#1955c4;background:transparent}
+.trackPicker button[aria-pressed=true]{color:#fff;background:#2559d6}
+.trackPicker button:focus-visible{outline:3px solid #7da2f0;outline-offset:2px}
+.trackGuide .briefContent{padding:14px 16px;border-radius:14px;background:#f5f8fe}
+.detail .trackGuide .briefContent p{color:#263e64;font-size:14px;line-height:1.75;margin:7px 0}
+.trackGuide .briefContent b{margin-right:10px;color:#18396f}
+.trackGuide .briefContent small{display:block}
+.trackGuide .briefNotes,.trackGuide .briefFacts{border-top:1px solid #dce5f6;padding-top:10px;margin-top:10px;font-size:13px}
+.detail .trackGuide .briefNotes p{margin:4px 0;color:#405775}
+@media(max-width:620px){.trackGuide{padding:12px}.trackGuide .briefContent{padding:10px}.trackPicker{gap:6px}.trackPicker button{padding:8px 10px}.trackGuide .briefContent b{display:block;margin:0}}

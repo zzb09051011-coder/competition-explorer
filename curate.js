@@ -1,3 +1,4 @@
+import {attachFacts} from './track-notices.js'
 import {classify} from './refresh.js'
 import {resourceType} from './web/resources.js'
 import {instant,zone} from './web/model.js'
@@ -188,7 +189,7 @@ async function probe(url){
   const body=html.replace(/<(?:script|style|head)\b[^>]*>[\s\S]*?<\/(?:script|style|head)>/gi,' ').replace(/<[^>]*>|\s+/g,'')
   if(/登录|验证码|验证访问|安全验证|forbidden|captcha|access denied|just a moment/i.test(title))return {code:403}
   if(!title||body.length<80||/404|not found|错误|不存在|已删除|网站维护|出错|温馨提示/i.test(title))return {code}
-  return {code,title}
+  return {code,title,html}
  }finally{await response.body?.cancel().catch(()=>{})}
 }
 function replacement(url,dest){
@@ -198,12 +199,12 @@ function replacement(url,dest){
   return u.href
  }catch{}
 }
-export async function inspectLink(url,names,get=probe){
+export async function inspectLink(url,names,get=probe,onPage){
  try{
-  const {code,title,location}=await get(url)
+  const {code,title,location,html}=await get(url)
   if([404,410].includes(code))return {state:'失效'}
   if([401,403,429,451].includes(code))return {state:'访问受限'}
-  if(code===200&&title)return {state:'响应正常'}
+  if(code===200&&title){if(html)onPage?.(html);return {state:'响应正常'}}
   if(code===301||code===308){
    const dest=replacement(url,location)
    if(dest){
@@ -254,7 +255,9 @@ export async function rotateLinks(site,input,previous,get=probe){
   while(queue.length){
    const job=queue.shift()
    delete job.dest
-   Object.assign(job,await inspectLink(job.url,[...job.rows].map(x=>x.name),get),{at:now})
+   Object.assign(job,await inspectLink(job.url,[...job.rows].map(x=>x.name),get,html=>{
+    for(const x of job.rows)if(x.tracks.length&&x.source===job.url&&html.includes('</html>'))attachFacts(x,html,job.url,now)
+   }),{at:now})
   }
  }))
  site.report.linkTotal=jobs.length
